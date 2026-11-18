@@ -228,4 +228,74 @@ class NationalExamService {
       throw Exception(msg ?? 'Failed to load exam result');
     }
   }
+
+  /// 8. POST /national-exams/attempts/{attemptId}/pause
+  /// Stores server-calculated remaining time and pauses the attempt timer.
+  Future<AttemptStateResponse> pauseExamAttempt(String attemptId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.pauseExam(attemptId),
+      );
+
+      if (response.statusCode == 200 && response.data is Map) {
+        final map = response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : (response.data as Map).map((k, v) => MapEntry(k.toString(), v));
+        return AttemptStateResponse.fromJson(map);
+      }
+      throw Exception('Failed to pause exam attempt');
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(msg ?? 'Failed to pause exam');
+    }
+  }
+
+  /// 9. POST /national-exams/attempts/{attemptId}/resume
+  /// Resumes the attempt timer using the stored remaining time.
+  Future<AttemptStateResponse> resumeExamAttempt(String attemptId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.resumeExam(attemptId),
+      );
+
+      if (response.statusCode == 200 && response.data is Map) {
+        final map = response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : (response.data as Map).map((k, v) => MapEntry(k.toString(), v));
+        return AttemptStateResponse.fromJson(map);
+      }
+      throw Exception('Failed to resume exam attempt');
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(msg ?? 'Failed to resume exam');
+    }
+  }
+
+  /// 10. POST /national-exams/{examId}/retake
+  /// Creates a new fresh attempt ID with no saved answers and a reset timer.
+  Future<ExamAttempt> retakeExam(String examId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.retakeExam(examId),
+      );
+
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          response.data is Map) {
+        final map = response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : (response.data as Map).map((k, v) => MapEntry(k.toString(), v));
+        return ExamAttempt.fromJson(map);
+      }
+      throw Exception('Failed to retake exam');
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(msg ?? 'Failed to retake exam');
+    }
+  }
 }

@@ -299,12 +299,14 @@ class AppRouter {
         builder: (context, state) {
           final attemptId = state.uri.queryParameters['attemptId'] ?? '';
           final title = state.uri.queryParameters['title'] ?? 'National Exam';
+          final extra = state.extra;
+          final examId = state.uri.queryParameters['examId'] ??
+              (extra is Map<String, dynamic> ? extra['examId'] as String? : null);
           // Unpack rich data passed via context.pushReplacement(..., extra: {...})
           // so the result screen can render immediately without an extra network call.
           ExamResultReview? review;
           List<ExamQuestion>? questions;
           Map<String, String>? answers;
-          final extra = state.extra;
           if (extra is Map<String, dynamic>) {
             if (extra['review'] is ExamResultReview) {
               review = extra['review'] as ExamResultReview;
@@ -319,6 +321,7 @@ class AppRouter {
           return NationalExamResultScreen(
             attemptId: attemptId,
             title: title,
+            examId: examId,
             initialReview: review,
             fallbackQuestions: questions,
             fallbackAnswers: answers,

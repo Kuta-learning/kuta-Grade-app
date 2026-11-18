@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
@@ -14,6 +16,7 @@ import '../services/national_exam_service.dart';
 class NationalExamResultScreen extends StatefulWidget {
   final String attemptId;
   final String title;
+  final String? examId;
 
   /// Passed directly from the submit response so the screen renders instantly.
   final ExamResultReview? initialReview;
@@ -31,6 +34,7 @@ class NationalExamResultScreen extends StatefulWidget {
     super.key,
     required this.attemptId,
     required this.title,
+    this.examId,
     this.initialReview,
     this.fallbackQuestions,
     this.fallbackAnswers,
@@ -48,6 +52,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   String? _errorMessage;
   bool _isLoading = true;
   bool _isLoadingBreakdown = false;
+  bool _isRetaking = false;
 
   // ── Design tokens ──────────────────────────────────────────────────────────
   static const _cardBg = Colors.white;
@@ -290,7 +295,8 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
         ? result.questions.where((q) => !q.isCorrect).length
         : (totalCount - result.score).clamp(0, totalCount);
 
-    final passed = accuracy >= 50;
+    final passed = result.passed ?? (accuracy >= 50);
+    final effectiveExamId = widget.examId ?? result.examId;
 
     return Stack(
       children: [
@@ -403,42 +409,221 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           ),
         ),
 
-        // ── Sticky Done Button ───────────────────────────────────────────────
+        // ── Sticky Action Buttons (Retake & Done) ─────────────────────────────
         Positioned(
           left: 16,
           right: 16,
           bottom: 24,
-          child: SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: () => context.go(RouteNames.examSimulator),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.orange500,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(32),
-                ),
-                elevation: 2,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.done_all_rounded, size: 20),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Done',
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+          child: Row(
+            children: [
+              if (effectiveExamId != null && effectiveExamId.isNotEmpty) ...[
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: _isRetaking
+                          ? null
+                          : () => _handleRetake(
+                                effectiveExamId,
+                                result.examTitle ?? widget.title,
+                              ),
+                      icon: _isRetaking
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.replay_rounded, size: 20),
+                      label: Text(
+                        'Retake',
+                        style: GoogleFonts.inter(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.orange500,
+                        side: const BorderSide(
+                          color: AppColors.orange500,
+                          width: 1.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(32),
+                        ),
+                      ),
                     ),
                   ),
-                ],
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: () => context.go(RouteNames.examSimulator),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.orange500,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(32),
+                      ),
+                      elevation: 2,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.done_all_rounded, size: 20),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Done',
+                          style: GoogleFonts.inter(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _handleRetake(String examId, String examTitle) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        title: Text(
+          'Retake Exam?',
+          style: GoogleFonts.inter(
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+            color: AppColors.headlineDark,
+          ),
+        ),
+        content: Text(
+          'This will start a fresh attempt with reset timer and answers. Your current score will remain saved in your history.',
+          style: GoogleFonts.inter(
+            fontSize: 14,
+            height: 1.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0xFFCBD5E1)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            ),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.orange500,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            ),
+            child: Text(
+              'Start Fresh',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isRetaking = true);
+    try {
+      await _service.retakeExam(examId);
+      if (!mounted) return;
+      context.pushReplacement(
+        '${RouteNames.nationalExamAttempt}?examId=${Uri.encodeComponent(examId)}&title=${Uri.encodeComponent(examTitle)}',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isRetaking = false);
+      AppSnackBar.showError(
+        context,
+        e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
+  String? _resolveImageUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    final trimmed = url.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final base = ApiEndpoints.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return '$base$path';
+  }
+
+  void _showImageZoom(BuildContext context, String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: InteractiveViewer(
+                  maxScale: 4.0,
+                  child: Image.network(imageUrl),
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const CircleAvatar(
+                backgroundColor: Colors.black54,
+                radius: 16,
+                child: Icon(Icons.close, color: Colors.white, size: 18),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -845,6 +1030,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       questionText: item.questionText.isNotEmpty
           ? item.questionText
           : (originalQ?.text ?? ''),
+      imageUrl: item.imageUrl ?? originalQ?.imageUrl,
       selectedOptionId: selectedId,
       selectedOptionText: selectedText,
       selectedOptionLabel: selectedLabel,
@@ -894,6 +1080,8 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
         wrongCount > 0 &&
         hasSelectedAnswer;
 
+    final resolvedImg = _resolveImageUrl(question.imageUrl);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -934,8 +1122,6 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
             ),
             child: Text(
               question.questionText,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.inter(
                 fontSize: 13.5,
                 color: AppColors.textPrimary,
@@ -943,6 +1129,43 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               ),
             ),
           ),
+
+          // Question Image if available
+          if (resolvedImg != null) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: () => _showImageZoom(context, resolvedImg),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  decoration: BoxDecoration(
+                    color: _statsBg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _borderColor),
+                  ),
+                  child: Image.network(
+                    resolvedImg,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return Container(
+                        height: 120,
+                        alignment: Alignment.center,
+                        child: const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
 
           // Wrong answer row (ONLY rendered if user actually got it wrong and selected a different option)
@@ -964,6 +1187,56 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                 ? question.correctOptionText!
                 : (question.selectedOptionText ?? ''),
           ),
+
+          // Optional explanation from backend
+          if (question.explanation != null &&
+              question.explanation!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFCBD5E1)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.lightbulb_outline_rounded,
+                    size: 16,
+                    color: AppColors.orange500,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Explanation: ',
+                            style: GoogleFonts.inter(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.headlineDark,
+                            ),
+                          ),
+                          TextSpan(
+                            text: question.explanation!.trim(),
+                            style: GoogleFonts.inter(
+                              fontSize: 12.5,
+                              color: AppColors.textPrimary,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

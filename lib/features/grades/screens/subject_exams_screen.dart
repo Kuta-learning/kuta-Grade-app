@@ -244,7 +244,8 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     context.push(
       '${RouteNames.nationalExamResult}'
       '?attemptId=${Uri.encodeComponent(attemptId)}'
-      '&title=${Uri.encodeComponent(paper.displayTitle)}',
+      '&title=${Uri.encodeComponent(paper.displayTitle)}'
+      '&examId=${Uri.encodeComponent(paper.id)}',
     );
   }
 

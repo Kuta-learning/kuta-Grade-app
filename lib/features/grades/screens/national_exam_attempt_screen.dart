@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
@@ -142,7 +143,22 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ..addAll(flaggedQuestions);
         _currentQuestionIndex = initialIndex;
         _isLoading = false;
+        _isPaused = attempt.isPaused;
       });
+
+      // If the attempt was previously paused on the server, resume it now so timer ticks
+      if (attempt.isPaused && attempt.attemptId.isNotEmpty) {
+        try {
+          final res = await _service.resumeExamAttempt(attempt.attemptId);
+          if (mounted && res.timeRemainingSeconds > 0) {
+            setState(() {
+              _remainingSeconds = res.timeRemainingSeconds;
+              _isPaused = false;
+            });
+          }
+        } catch (_) {}
+      }
+
       _startCountdown();
     } catch (error) {
       if (!mounted) return;
@@ -231,11 +247,28 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     unawaited(_saveProgress());
   }
 
-  void _togglePause() {
+  Future<void> _togglePause() async {
     setState(() {
       _isPaused = true;
     });
-    unawaited(_saveProgress());
+    _timer?.cancel();
+    await _saveProgress();
+
+    final attemptId = _attempt?.attemptId;
+    if (attemptId != null && attemptId.isNotEmpty) {
+      try {
+        final state = await _service.pauseExamAttempt(attemptId);
+        if (mounted && state.timeRemainingSeconds > 0) {
+          setState(() {
+            _remainingSeconds = state.timeRemainingSeconds;
+          });
+        }
+      } catch (_) {
+        // Fallback to local pause if backend call fails
+      }
+    }
+
+    if (!mounted) return;
 
     showDialog<void>(
       context: context,
@@ -251,8 +284,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+              decoration: const BoxDecoration(
+                color: Color(0xFFEFF6FF),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -275,7 +308,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ],
         ),
         content: Text(
-          'Your answers have been autosaved. Note: National exam timer continues in the background.',
+          'Your answers have been autosaved and your exam timer is paused on the server. Take a break and resume when you are ready.',
           style: GoogleFonts.inter(
             fontSize: 14,
             height: 1.5,
@@ -304,11 +337,9 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
             ),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.of(dialogCtx).pop();
-              setState(() {
-                _isPaused = false;
-              });
+              await _resumeAttempt();
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF2563EB),
@@ -330,6 +361,26 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _resumeAttempt() async {
+    final attemptId = _attempt?.attemptId;
+    if (attemptId != null && attemptId.isNotEmpty) {
+      try {
+        final state = await _service.resumeExamAttempt(attemptId);
+        if (mounted && state.timeRemainingSeconds > 0) {
+          setState(() {
+            _remainingSeconds = state.timeRemainingSeconds;
+          });
+        }
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _isPaused = false;
+      });
+      _startCountdown();
+    }
   }
 
   Future<void> _confirmSubmit() async {
@@ -515,11 +566,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
       context.pushReplacement(
         '${RouteNames.nationalExamResult}'
         '?attemptId=${Uri.encodeComponent(attempt.attemptId)}'
-        '&title=${Uri.encodeComponent(widget.title)}',
+        '&title=${Uri.encodeComponent(widget.title)}'
+        '&examId=${Uri.encodeComponent(widget.examId)}',
         extra: {
           'review': result,
           'questions': attempt.questions,
           'answers': _selectedAnswers,
+          'examId': widget.examId,
         },
       );
     } catch (error) {
@@ -1001,8 +1054,58 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     );
   }
 
+  String? _resolveImageUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    final trimmed = url.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final base = ApiEndpoints.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return '$base$path';
+  }
+
+  void _showImageZoom(BuildContext context, String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: InteractiveViewer(
+                  maxScale: 4.0,
+                  child: Image.network(imageUrl),
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const CircleAvatar(
+                backgroundColor: Colors.black54,
+                radius: 16,
+                child: Icon(Icons.close, color: Colors.white, size: 18),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Question Card with formula box styling
   Widget _buildQuestionCard(ExamQuestion question) {
+    final resolvedImg = _resolveImageUrl(question.imageUrl);
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -1024,16 +1127,38 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               color: const Color(0xFF1E293B),
             ),
           ),
-          if (question.imageUrl != null &&
-              question.imageUrl!.isNotEmpty) ...[
+          if (resolvedImg != null) ...[
             const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(
-                question.imageUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const SizedBox.shrink(),
+            GestureDetector(
+              onTap: () => _showImageZoom(context, resolvedImg),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Image.network(
+                    resolvedImg,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return Container(
+                        height: 140,
+                        alignment: Alignment.center,
+                        child: const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      );
+                    },
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
+                ),
               ),
             ),
           ],

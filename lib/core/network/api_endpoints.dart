@@ -31,6 +31,11 @@ class ApiEndpoints {
   static String nationalExamsBySubject(String subjectId) =>
       '/national-exams/subjects/$subjectId/exams';
   static String startExam(String examId) => '/national-exams/$examId/start';
+  static String retakeExam(String examId) => '/national-exams/$examId/retake';
+  static String pauseExam(String attemptId) =>
+      '/national-exams/attempts/$attemptId/pause';
+  static String resumeExam(String attemptId) =>
+      '/national-exams/attempts/$attemptId/resume';
   static String saveExamProgress(String attemptId) =>
       '/national-exams/attempts/$attemptId/save-progress';
   static String submitExam(String attemptId) =>
