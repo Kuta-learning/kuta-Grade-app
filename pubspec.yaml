@@ -54,6 +54,7 @@ dependencies:
   rive: ^0.14.11
   google_sign_in: ^7.2.0
   flutter_dotenv: ^6.0.1
+  device_preview: ^3.0.0
 
 dev_dependencies:
   flutter_test:
