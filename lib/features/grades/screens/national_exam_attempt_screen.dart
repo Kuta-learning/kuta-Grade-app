@@ -11,6 +11,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
@@ -203,7 +204,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
   Future<void> _saveProgress() async {
     final attempt = _attempt;
-    if (attempt == null || attempt.attemptId.isEmpty || _isSaving) return;
+    if (attempt == null ||
+        attempt.attemptId.isEmpty ||
+        _isSaving ||
+        _isPaused) {
+      return;
+    }
 
     _isSaving = true;
     final didSave = await _service.saveExamProgress(
@@ -219,7 +225,18 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     });
   }
 
+  void _showPausedPrompt() {
+    AppSnackBar.showError(
+      context,
+      'The exam is currently paused. Tap "Resume" to continue answering.',
+    );
+  }
+
   void _selectOption(String questionId, String optionId) {
+    if (_isPaused) {
+      _showPausedPrompt();
+      return;
+    }
     setState(() {
       _selectedAnswers[questionId] = optionId;
       _saveError = null;
@@ -228,6 +245,10 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   }
 
   void _clearSelection(String questionId) {
+    if (_isPaused) {
+      _showPausedPrompt();
+      return;
+    }
     setState(() {
       _selectedAnswers.remove(questionId);
       _saveError = null;
@@ -236,6 +257,10 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   }
 
   void _toggleFlag(String questionId) {
+    if (_isPaused) {
+      _showPausedPrompt();
+      return;
+    }
     setState(() {
       if (_flaggedQuestionIds.contains(questionId)) {
         _flaggedQuestionIds.remove(questionId);
@@ -561,6 +586,14 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
         attempt.attemptId,
         answers: _answerSubmissions,
       );
+      try {
+        final storage = SharedPrefsStorage.instanceOrNull ??
+            await SharedPrefsStorage.getInstance();
+        await storage.setString(
+          StorageKeys.examLatestAttemptId(widget.examId),
+          attempt.attemptId,
+        );
+      } catch (_) {}
       await _service.invalidateDashboardCache();
       if (!mounted) return;
       context.pushReplacement(
@@ -804,15 +837,70 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 3. Action Pills (Flagged & Pause)
+          // 3. Action Pills (Flagged & Pause/Resume)
           Row(
             children: [
               _buildFlagPill(isFlagged, () => _toggleFlag(question.id)),
               const Spacer(),
-              _buildPausePill(_togglePause),
+              _buildPausePill(),
             ],
           ),
-          if (_saveError != null) ...[
+          if (_isPaused) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFF59E0B)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.pause_circle_filled_rounded,
+                    color: Color(0xFFD97706),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Exam is paused. Tap "Resume" to continue answering.',
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: _resumeAttempt,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD97706),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Resume',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (_saveError != null && !_isPaused) ...[
             const SizedBox(height: 10),
             Text(
               _saveError!,
@@ -1009,17 +1097,22 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     );
   }
 
-  /// Deep blue Pause pill button
-  Widget _buildPausePill(VoidCallback onTap) {
+  /// Action pill: displays "Pause" when in progress, "Resume" when paused
+  Widget _buildPausePill() {
+    final isPaused = _isPaused;
+    final color = isPaused ? const Color(0xFF16A34A) : const Color(0xFF2563EB);
+    final icon = isPaused ? Icons.play_arrow_rounded : Icons.pause;
+    final text = isPaused ? 'Resume' : 'Pause';
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap,
+        onTap: isPaused ? _resumeAttempt : _togglePause,
         borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF2563EB),
+            color: color,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(
@@ -1032,15 +1125,15 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
                   shape: BoxShape.circle,
                   color: Colors.white,
                 ),
-                child: const Icon(
-                  Icons.pause,
-                  size: 12,
-                  color: Color(0xFF2563EB),
+                child: Icon(
+                  icon,
+                  size: isPaused ? 14 : 12,
+                  color: color,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                'Pause',
+                text,
                 style: GoogleFonts.inter(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,

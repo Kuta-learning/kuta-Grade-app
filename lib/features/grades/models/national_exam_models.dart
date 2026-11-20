@@ -40,6 +40,32 @@ class ExamPaperItem {
   });
 
   factory ExamPaperItem.fromJson(Map<String, dynamic> json) {
+    // Attempt ID can be direct string or nested object/array from various Prisma conventions
+    String? attemptId = json['attemptId'] as String? ??
+        json['latestAttemptId'] as String? ??
+        json['lastAttemptId'] as String?;
+
+    if (attemptId == null || attemptId.isEmpty) {
+      final attemptObj = json['attempt'] ??
+          json['latestAttempt'] ??
+          json['lastAttempt'] ??
+          json['userAttempt'];
+      if (attemptObj is Map) {
+        attemptId = attemptObj['id'] as String? ??
+            attemptObj['attemptId'] as String?;
+      }
+    }
+
+    if (attemptId == null || attemptId.isEmpty) {
+      final attemptsList = json['attempts'] ?? json['userAttempts'];
+      if (attemptsList is List &&
+          attemptsList.isNotEmpty &&
+          attemptsList.first is Map) {
+        final first = attemptsList.first as Map;
+        attemptId = first['id'] as String? ?? first['attemptId'] as String?;
+      }
+    }
+
     return ExamPaperItem(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
@@ -48,7 +74,7 @@ class ExamPaperItem {
       totalQuestions: json['totalQuestions'] as int?,
       userStatus: ExamUserStatus.fromString(json['userStatus'] as String?),
       latestScore: json['latestScore'] as int?,
-      attemptId: json['attemptId'] as String?,
+      attemptId: attemptId,
     );
   }
 }

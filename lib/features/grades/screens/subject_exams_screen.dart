@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/storage/shared_prefs_storage.dart';
+import '../../../core/storage/storage_keys.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
@@ -231,12 +233,37 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     );
   }
 
-  void _openExamReview(_ExamPaperModel paper) {
-    final attemptId = paper.attemptId;
+  Future<void> _openExamReview(_ExamPaperModel paper) async {
+    String? attemptId = paper.attemptId;
+
+    if (attemptId == null || attemptId.isEmpty) {
+      // 1. Try local storage for cached latest attempt ID for this exam
+      try {
+        final storage = SharedPrefsStorage.instanceOrNull ??
+            await SharedPrefsStorage.getInstance();
+        attemptId = await storage.getString(
+          StorageKeys.examLatestAttemptId(paper.id),
+        );
+      } catch (_) {}
+    }
+
+    if (attemptId == null || attemptId.isEmpty) {
+      // 2. Query backend to recover attempt ID if available
+      try {
+        final service = NationalExamService();
+        final attempt = await service.startExamAttempt(paper.id);
+        if (attempt.attemptId.isNotEmpty) {
+          attemptId = attempt.attemptId;
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+
     if (attemptId == null || attemptId.isEmpty) {
       AppSnackBar.showError(
         context,
-        'The completed exam review is not available yet.',
+        'The completed exam review is not available yet. Please try refreshing.',
       );
       return;
     }

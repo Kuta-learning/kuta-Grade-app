@@ -44,6 +44,10 @@ abstract class StorageKeys {
   static String examAttemptQuestionIndex(String attemptId) =>
       'exam_attempt_q_index_$attemptId';
 
+  /// Generates the storage key for saving the latest attempt ID for a given exam ID.
+  static String examLatestAttemptId(String examId) =>
+      'exam_latest_attempt_$examId';
+
   // ── Short Notes & Chapters Cache ──────────────────────────────────────────
   /// Serialized JSON cache of short notes subjects list.
   static const String notesSubjectsCache = 'notes_subjects_cache';
