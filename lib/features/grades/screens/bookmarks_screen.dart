@@ -228,10 +228,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
     final paper = _examStatusMap[item.itemId];
     if (paper != null) {
+      if (paper.actionLabel?.isNotEmpty == true) {
+        return paper.actionLabel!;
+      }
       switch (paper.userStatus) {
         case ExamUserStatus.submitted:
           return 'Review';
         case ExamUserStatus.inProgress:
+        case ExamUserStatus.paused:
           return 'Resume';
         case ExamUserStatus.notStarted:
           return 'Start Exam';

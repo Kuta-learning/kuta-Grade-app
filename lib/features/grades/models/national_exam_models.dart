@@ -3,12 +3,15 @@
 enum ExamUserStatus {
   notStarted,
   inProgress,
+  paused,
   submitted;
 
   static ExamUserStatus fromString(String? status) {
     switch (status?.toUpperCase()) {
       case 'IN_PROGRESS':
         return ExamUserStatus.inProgress;
+      case 'PAUSED':
+        return ExamUserStatus.paused;
       case 'SUBMITTED':
       case 'COMPLETED':
         return ExamUserStatus.submitted;
@@ -25,6 +28,7 @@ class ExamPaperItem {
   final int? durationMinutes;
   final int? totalQuestions;
   final ExamUserStatus userStatus;
+  final String? actionLabel;
   final int? latestScore;
   final String? attemptId;
 
@@ -35,6 +39,7 @@ class ExamPaperItem {
     required this.durationMinutes,
     required this.totalQuestions,
     required this.userStatus,
+    this.actionLabel,
     this.latestScore,
     this.attemptId,
   });
@@ -66,14 +71,39 @@ class ExamPaperItem {
       }
     }
 
+    final rawStatus = json['userStatus'] as String? ??
+        (json['latestAttempt'] is Map
+            ? (json['latestAttempt'] as Map)['status'] as String?
+            : null) ??
+        (json['attempt'] is Map
+            ? (json['attempt'] as Map)['status'] as String?
+            : null);
+
+    final actionLabel = json['actionLabel'] as String?;
+
+    var userStatus = ExamUserStatus.fromString(rawStatus);
+    if (userStatus == ExamUserStatus.notStarted && actionLabel != null) {
+      if (actionLabel.toUpperCase() == 'RESUME') {
+        userStatus = ExamUserStatus.paused;
+      } else if (actionLabel.toUpperCase() == 'REVIEW') {
+        userStatus = ExamUserStatus.submitted;
+      }
+    }
+
+    final latestScore = json['latestScore'] as int? ??
+        (json['latestAttempt'] is Map
+            ? (json['latestAttempt'] as Map)['score'] as int?
+            : null);
+
     return ExamPaperItem(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       year: json['year'] as int?,
       durationMinutes: json['durationMinutes'] as int?,
       totalQuestions: json['totalQuestions'] as int?,
-      userStatus: ExamUserStatus.fromString(json['userStatus'] as String?),
-      latestScore: json['latestScore'] as int?,
+      userStatus: userStatus,
+      actionLabel: actionLabel,
+      latestScore: latestScore,
       attemptId: attemptId,
     );
   }

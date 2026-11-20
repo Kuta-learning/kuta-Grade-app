@@ -14,7 +14,7 @@ import '../services/national_exam_service.dart';
 import '../widgets/grade_screen_shell.dart';
 
 /// Exam status enum indicating student progress for a national exam paper.
-enum ExamPaperStatus { notStarted, inProgress, completed }
+enum ExamPaperStatus { notStarted, inProgress, paused, completed }
 
 /// Unified Subject Exam Papers Screen for all Grades (6, 8, 12).
 /// Displays past official national exam papers matching the exact Figma reference design.
@@ -189,6 +189,9 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       case ExamUserStatus.inProgress:
         status = ExamPaperStatus.inProgress;
         break;
+      case ExamUserStatus.paused:
+        status = ExamPaperStatus.paused;
+        break;
       case ExamUserStatus.submitted:
         status = ExamPaperStatus.completed;
         break;
@@ -208,6 +211,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           ? ''
           : '${paper.totalQuestions} Qs',
       status: status,
+      actionLabel: paper.actionLabel,
       attemptId: paper.attemptId,
       score: paper.latestScore != null
           ? paper.totalQuestions == null
@@ -217,7 +221,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     );
   }
 
-  void _openExamAttempt(_ExamPaperModel paper) {
+  Future<void> _openExamAttempt(_ExamPaperModel paper) async {
     if (paper.id.isEmpty) {
       AppSnackBar.showError(
         context,
@@ -226,11 +230,14 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return;
     }
 
-    context.push(
+    await context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(paper.id)}'
       '&title=${Uri.encodeComponent(paper.displayTitle)}',
     );
+    if (mounted) {
+      _fetchPapers();
+    }
   }
 
   Future<void> _openExamReview(_ExamPaperModel paper) async {
@@ -268,12 +275,15 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return;
     }
 
-    context.push(
+    await context.push(
       '${RouteNames.nationalExamResult}'
       '?attemptId=${Uri.encodeComponent(attemptId)}'
       '&title=${Uri.encodeComponent(paper.displayTitle)}'
       '&examId=${Uri.encodeComponent(paper.id)}',
     );
+    if (mounted) {
+      _fetchPapers();
+    }
   }
 
   @override
@@ -562,6 +572,48 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           ],
         );
 
+      case ExamPaperStatus.paused:
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1.5),
+              child: Icon(
+                Icons.pause_circle_outline_rounded,
+                size: 14,
+                color: AppColors.orange500,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: details.isEmpty ? '' : '$details • ',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                        height: 1.25,
+                      ),
+                    ),
+                    TextSpan(
+                      text: 'Paused',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.orange500,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+
       case ExamPaperStatus.completed:
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -631,6 +683,10 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
         );
 
       case ExamPaperStatus.inProgress:
+      case ExamPaperStatus.paused:
+        final label = paper.actionLabel?.isNotEmpty == true
+            ? paper.actionLabel!
+            : 'Resume';
         return InkWell(
           onTap: () => _openExamAttempt(paper),
           borderRadius: BorderRadius.circular(20),
@@ -641,7 +697,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              'Resume',
+              label,
               style: GoogleFonts.inter(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -682,6 +738,7 @@ class _ExamPaperModel {
   final String duration;
   final String questionsCount;
   final ExamPaperStatus status;
+  final String? actionLabel;
   final String? attemptId;
   final String? score;
 
@@ -691,6 +748,7 @@ class _ExamPaperModel {
     required this.duration,
     required this.questionsCount,
     required this.status,
+    this.actionLabel,
     this.attemptId,
     this.score,
   });
