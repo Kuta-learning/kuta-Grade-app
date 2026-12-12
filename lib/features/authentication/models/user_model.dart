@@ -32,33 +32,45 @@ class UserModel {
 
   // ── Serialization ──────────────────────────────────────────────────────────
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final id = json['id'] ?? json['_id'] ?? '';
+    final email = json['email'] ?? '';
+    final name = json['name'] ?? '';
     return UserModel(
-      id: (json['id'] ?? json['_id'] ?? '') as String,
-      email: (json['email'] ?? '') as String,
-      name: (json['name'] ?? '') as String,
+      id: id.toString(),
+      email: email.toString(),
+      name: name.toString(),
       gradeLevel: GradeLevel.fromDynamic(json['gradeLevel']),
       academicStream: AcademicStream.fromString(
         json['stream'] as String? ?? json['academicStream'] as String?,
       ),
-      onboardingCompleted: json['onboardingCompleted'] as bool? ??
-          (json['gradeLevel'] != null),
-      role: json['role'] as String?,
-      isPremium: json['isPremium'] as bool? ?? false,
-      avatarUrl: json['avatarUrl'] as String?,
+      onboardingCompleted:
+          _asBool(json['onboardingCompleted']) ?? (json['gradeLevel'] != null),
+      role: json['role']?.toString(),
+      isPremium: _asBool(json['isPremium']) ?? false,
+      avatarUrl: json['avatarUrl']?.toString(),
     );
   }
 
+  static bool? _asBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is String) {
+      if (value.toLowerCase() == 'true') return true;
+      if (value.toLowerCase() == 'false') return false;
+    }
+    return null;
+  }
+
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'email': email,
-        'name': name,
-        if (gradeLevel != null) 'gradeLevel': gradeLevel!.numericValue,
-        if (academicStream != null) 'stream': academicStream!.name.toUpperCase(),
-        'onboardingCompleted': onboardingCompleted,
-        if (role != null) 'role': role,
-        'isPremium': isPremium,
-        if (avatarUrl != null) 'avatarUrl': avatarUrl,
-      };
+    'id': id,
+    'email': email,
+    'name': name,
+    if (gradeLevel != null) 'gradeLevel': gradeLevel!.numericValue,
+    if (academicStream != null) 'stream': academicStream!.name.toUpperCase(),
+    'onboardingCompleted': onboardingCompleted,
+    if (role != null) 'role': role,
+    'isPremium': isPremium,
+    if (avatarUrl != null) 'avatarUrl': avatarUrl,
+  };
 
   /// Encode to JSON string for [SharedPreferences] storage.
   String toJsonString() => jsonEncode(toJson());

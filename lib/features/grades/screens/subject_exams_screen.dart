@@ -7,8 +7,10 @@ import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
+import '../models/content_access.dart';
 import '../services/bookmark_service.dart';
 import '../services/national_exam_service.dart';
+import '../widgets/content_access_badge.dart';
 import '../widgets/grade_screen_shell.dart';
 
 /// Exam status enum indicating student progress for a national exam paper.
@@ -214,10 +216,11 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                 ? 'Score: ${paper.latestScore}'
                 : 'Score: ${paper.latestScore}/${paper.totalQuestions}'
           : null,
+      access: paper.access,
     );
   }
 
-  void _openExamAttempt(_ExamPaperModel paper) {
+  void _openExamAttempt(_ExamPaperModel paper, {bool preview = false}) {
     if (paper.id.isEmpty) {
       AppSnackBar.showError(
         context,
@@ -226,10 +229,20 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return;
     }
 
+    if (paper.access.requiresPurchase) {
+      showPurchasePrompt(
+        context,
+        contentTitle: paper.displayTitle,
+        access: paper.access,
+      );
+      return;
+    }
+
     context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(paper.id)}'
-      '&title=${Uri.encodeComponent(paper.displayTitle)}',
+      '&title=${Uri.encodeComponent(paper.displayTitle)}'
+      '&preview=$preview',
     );
   }
 
@@ -420,16 +433,25 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  paper.displayTitle,
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                    height: 1.22,
-                    letterSpacing: -0.3,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        paper.displayTitle,
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyPoppins,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                          height: 1.22,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    ContentAccessBadge(access: paper.access, compact: true),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 _buildPaperMeta(paper),
@@ -592,6 +614,65 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
 
   /// Right action button based on exam paper status
   Widget _buildActionButton(BuildContext context, _ExamPaperModel paper) {
+    if (paper.access.isLocked) {
+      return InkWell(
+        onTap: () => _openExamAttempt(paper),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF7ED),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFFDBA74)),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 15,
+                color: Color(0xFFC2410C),
+              ),
+              SizedBox(width: 5),
+              Text(
+                'Unlock',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyOpenSans,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFC2410C),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (paper.access.isPreview) {
+      return InkWell(
+        onTap: () => _openExamAttempt(paper, preview: true),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEFF6FF),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFBFDBFE)),
+          ),
+          child: const Text(
+            'Preview',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF2563EB),
+            ),
+          ),
+        ),
+      );
+    }
+
     switch (paper.status) {
       case ExamPaperStatus.notStarted:
         return InkWell(
@@ -671,6 +752,7 @@ class _ExamPaperModel {
   final ExamPaperStatus status;
   final String? attemptId;
   final String? score;
+  final ContentAccess access;
 
   const _ExamPaperModel({
     required this.id,
@@ -680,5 +762,6 @@ class _ExamPaperModel {
     required this.status,
     this.attemptId,
     this.score,
+    this.access = const ContentAccess.free(),
   });
 }

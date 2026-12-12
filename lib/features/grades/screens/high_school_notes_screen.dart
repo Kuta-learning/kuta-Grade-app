@@ -13,7 +13,9 @@ import '../../authentication/models/user_model.dart';
 import '../../profile/bloc/profile_bloc.dart';
 import '../../profile/models/profile_model.dart';
 import '../bloc/grades_bloc.dart';
+import '../models/content_access.dart';
 import '../models/note_models.dart';
+import '../widgets/content_access_badge.dart';
 
 import '../widgets/grade_screen_shell.dart';
 import '../widgets/notes_loading_skeleton.dart';
@@ -536,6 +538,12 @@ class _SubjectCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  ContentAccessBadge(
+                    access: shortNoteAccess(subject.access),
+                    compact: true,
+                  ),
+                  const SizedBox(width: 8),
                   // Circular chevron indicator button
                   Container(
                     width: 32,

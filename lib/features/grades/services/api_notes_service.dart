@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../models/note_models.dart';
 import 'notes_service.dart';
 
@@ -27,25 +28,17 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final dynamic data = response.data;
-        List<dynamic> list = [];
-        int? studentGrade;
-        String? curriculumType;
-        if (data is List) {
-          list = data;
-        } else if (data is Map<String, dynamic>) {
-          studentGrade = (data['studentGrade'] as num?)?.toInt();
-          curriculumType = data['curriculumType'] as String?;
-          if (data['data'] is List) {
-            list = data['data'] as List<dynamic>;
-          } else if (data['subjects'] is List) {
-            list = data['subjects'] as List<dynamic>;
-          }
-        }
+        final data = ApiResponse.asMap(response.data);
+        final list = ApiResponse.resourceList(
+          response.data,
+          keys: const ['subjects', 'items', 'results'],
+        );
+        final studentGrade = (data?['studentGrade'] as num?)?.toInt();
+        final curriculumType = data?['curriculumType'] as String?;
         return list
             .map(
               (item) => NoteSubjectItem.fromJson(
-                item as Map<String, dynamic>,
+                ApiResponse.asMap(item) ?? const <String, dynamic>{},
                 parentStudentGrade: studentGrade,
                 parentCurriculumType: curriculumType,
               ),
@@ -70,8 +63,6 @@ class ApiNotesService implements NotesService {
       final queryParams = <String, dynamic>{};
       if (gradeLevel != null) {
         queryParams['grade'] = gradeLevel;
-        queryParams['gradeLevel'] = gradeLevel;
-        queryParams['selectedGrade'] = gradeLevel;
       }
       final response = await _apiClient.client.get(
         ApiEndpoints.shortNotesSubjectDetail(subjectId),
@@ -79,15 +70,10 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        Map<String, dynamic>? itemMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['data'] is Map<String, dynamic>) {
-            itemMap = map['data'] as Map<String, dynamic>;
-          } else {
-            itemMap = map;
-          }
-        }
+        final itemMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['subject', 'detail', 'notes'],
+        );
         if (itemMap != null) return SubjectNotesDetail.fromJson(itemMap);
       }
       throw Exception('Failed to load subject notes');
@@ -107,17 +93,10 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        Map<String, dynamic>? itemMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['data'] is Map<String, dynamic>) {
-            itemMap = map['data'] as Map<String, dynamic>;
-          } else if (map['chapter'] is Map<String, dynamic>) {
-            itemMap = map['chapter'] as Map<String, dynamic>;
-          } else {
-            itemMap = map;
-          }
-        }
+        final itemMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['chapter', 'note', 'detail'],
+        );
         if (itemMap != null) return LessonDetail.fromJson(itemMap);
       }
       throw Exception('Failed to load chapter content');
@@ -137,7 +116,7 @@ class ApiNotesService implements NotesService {
     try {
       await _apiClient.client.post(
         ApiEndpoints.chapterReadingProgress(chapterId),
-        data: {'isRead': isRead},
+        data: {'readPercentage': isRead ? 100 : 0, 'isRead': isRead},
       );
     } on DioException catch (e) {
       final msg = e.response?.data is Map<String, dynamic>
@@ -155,28 +134,16 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          String? rawUrl;
-          if (map['downloadUrl'] is String) {
-            rawUrl = map['downloadUrl'] as String;
-          } else if (map['url'] is String) {
-            rawUrl = map['url'] as String;
-          } else if (map['pdfUrl'] is String) {
-            rawUrl = map['pdfUrl'] as String;
-          } else if (map['data'] is Map<String, dynamic>) {
-            final dataMap = map['data'] as Map<String, dynamic>;
-            if (dataMap['downloadUrl'] is String) {
-              rawUrl = dataMap['downloadUrl'] as String;
-            } else if (dataMap['url'] is String) {
-              rawUrl = dataMap['url'] as String;
-            } else if (dataMap['pdfUrl'] is String) {
-              rawUrl = dataMap['pdfUrl'] as String;
-            }
-          }
-          if (rawUrl != null && rawUrl.isNotEmpty) {
-            return _resolveUrl(rawUrl);
-          }
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['download', 'file'],
+        );
+        final rawUrl =
+            map?['downloadUrl'] as String? ??
+            map?['url'] as String? ??
+            map?['pdfUrl'] as String?;
+        if (rawUrl != null && rawUrl.isNotEmpty) {
+          return _resolveUrl(rawUrl);
         }
       }
       throw Exception('PDF download URL not available');
@@ -194,7 +161,10 @@ class ApiNotesService implements NotesService {
     if (url.startsWith('http://') || url.startsWith('https://')) {
       return url;
     }
-    final base = ApiEndpoints.baseUrl.trimRight().replaceAll(RegExp(r'/api$'), '');
+    final base = ApiEndpoints.baseUrl.trimRight().replaceAll(
+      RegExp(r'/api$'),
+      '',
+    );
     final path = url.startsWith('/') ? url : '/$url';
     return '$base$path';
   }

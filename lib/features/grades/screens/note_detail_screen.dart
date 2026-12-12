@@ -6,14 +6,15 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
-import '../../../core/storage/storage_keys.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/grades_bloc.dart';
+import '../models/content_access.dart';
 import '../models/note_models.dart';
 
 import '../widgets/grade_screen_shell.dart';
 import '../widgets/note_chapter_card.dart';
 import '../widgets/notes_loading_skeleton.dart';
+import '../widgets/content_access_badge.dart';
 
 /// Screen presenting individual chapter notes, study summaries, and downloadable PDFs
 /// for a selected subject and grade level, integrated with [NotesBloc].
@@ -50,18 +51,21 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     String lookupId,
     int? gradeNumber,
   ) {
-    final matchesSubject = state.subjectId.isEmpty ||
+    final matchesSubject =
+        state.subjectId.isEmpty ||
         state.subjectId == lookupId ||
         state.subjectId == widget.subjectTitle ||
         state.detail.subjectId == lookupId ||
         state.detail.subjectTitle.toLowerCase() ==
             widget.subjectTitle.toLowerCase();
 
-    final stateGradeNum = state.gradeLevel ??
+    final stateGradeNum =
+        state.gradeLevel ??
         state.detail.selectedGrade ??
         _parseGradeNumber(state.detail.gradeLevel);
 
-    final matchesGrade = gradeNumber == null ||
+    final matchesGrade =
+        gradeNumber == null ||
         stateGradeNum == null ||
         stateGradeNum == gradeNumber;
 
@@ -78,8 +82,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       return state.detail;
     }
     if (_detail != null) {
-      final detailGradeNum = _detail!.selectedGrade ??
-          _parseGradeNumber(_detail!.gradeLevel);
+      final detailGradeNum =
+          _detail!.selectedGrade ?? _parseGradeNumber(_detail!.gradeLevel);
       if (gradeNumber == null ||
           detailGradeNum == null ||
           detailGradeNum == gradeNumber) {
@@ -356,6 +360,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                       ? '$totalCount Chapters Available • PDF & Interactive Reader'
                       : 'Study Guides & Interactive Reader';
                   final sizeText = activeDetail?.totalFileSize ?? '';
+                  final access = shortNoteAccess(
+                    activeDetail?.access ?? const ContentAccess.free(),
+                  );
 
                   return _SubjectHeroCard(
                     title: '${widget.subjectTitle} - $_selectedGrade',
@@ -363,7 +370,15 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                     downloadButtonText: sizeText.isNotEmpty
                         ? 'Download All Notes ($sizeText)'
                         : 'Download All Notes',
-                    onDownloadAll: _onDownloadAll,
+                    access: access,
+                    onDownloadAll: access.requiresPurchase
+                        ? () => showPurchasePrompt(
+                            context,
+                            contentTitle:
+                                '${widget.subjectTitle} - $_selectedGrade',
+                            access: access,
+                          )
+                        : _onDownloadAll,
                   );
                 },
               ),
@@ -428,7 +443,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   listener: (context, state) {
                     final gradeNumber = _parseGradeNumber(_selectedGrade);
                     if (state is SubjectNotesDetailLoaded &&
-                        _isStateForCurrentScreen(state, lookupId, gradeNumber)) {
+                        _isStateForCurrentScreen(
+                          state,
+                          lookupId,
+                          gradeNumber,
+                        )) {
                       setState(() {
                         _detail = state.detail;
                         if (state.detail.gradeLevel.isNotEmpty) {
@@ -446,7 +465,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                     );
 
                     if (detail != null && detail.chapters.isNotEmpty) {
-                      return _buildChaptersList(detail.chapters);
+                      return _buildChaptersList(
+                        detail.chapters,
+                        inheritedAccess: detail.access,
+                      );
                     }
                     if (state is NotesError && detail == null) {
                       return _buildErrorState(state.message);
@@ -458,7 +480,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   },
                 )
               else if (_detail != null)
-                _buildChaptersList(_detail!.chapters)
+                _buildChaptersList(
+                  _detail!.chapters,
+                  inheritedAccess: _detail!.access,
+                )
               else
                 const NotesLoadingSkeleton(itemCount: 4),
             ],
@@ -571,7 +596,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     );
   }
 
-  Widget _buildChaptersList(List<ChapterNoteItem> chapters) {
+  Widget _buildChaptersList(
+    List<ChapterNoteItem> chapters, {
+    ContentAccess inheritedAccess = const ContentAccess.free(),
+  }) {
     return ListView.separated(
       itemCount: chapters.length,
       shrinkWrap: true,
@@ -579,10 +607,34 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       separatorBuilder: (context, index) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final chapter = chapters[index];
+        final access = shortNoteAccess(
+          resolveContentAccess(chapter.access, inheritedAccess),
+        );
         return NoteChapterCard(
           chapter: chapter,
-          onRead: () => _onReadChapter(chapter),
-          onDownload: () => _onDownloadChapter(chapter),
+          access: access,
+          onRead: () {
+            if (access.requiresPurchase) {
+              showPurchasePrompt(
+                context,
+                contentTitle: chapter.title,
+                access: access,
+              );
+            } else {
+              _onReadChapter(chapter);
+            }
+          },
+          onDownload: () {
+            if (access.requiresPurchase) {
+              showPurchasePrompt(
+                context,
+                contentTitle: chapter.title,
+                access: access,
+              );
+            } else {
+              _onDownloadChapter(chapter);
+            }
+          },
         );
       },
     );
@@ -595,12 +647,14 @@ class _SubjectHeroCard extends StatelessWidget {
   final String subtitle;
   final String downloadButtonText;
   final VoidCallback onDownloadAll;
+  final ContentAccess access;
 
   const _SubjectHeroCard({
     required this.title,
     required this.subtitle,
     this.downloadButtonText = 'Download All Notes',
     required this.onDownloadAll,
+    this.access = const ContentAccess.free(),
   });
 
   @override
@@ -688,15 +742,23 @@ class _SubjectHeroCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.headlineDark,
-                    letterSpacing: -0.3,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyPoppins,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.headlineDark,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ContentAccessBadge(access: access),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(

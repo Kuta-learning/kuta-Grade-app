@@ -10,7 +10,7 @@ import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/quiz_models.dart';
-import '../services/mock_courses_service.dart';
+import '../services/api_courses_service.dart';
 
 /// Assessment and Quiz Screen for Grades 6, 8, and 12.
 /// Connects to GET /quizzes/:quizId and POST /quizzes/:quizId/submit.
@@ -52,7 +52,7 @@ class _QuizScreenState extends State<QuizScreen> {
         bloc.add(LoadQuizEvent(widget.quizId));
       }
     } catch (_) {
-      MockCoursesService().getQuiz(widget.quizId).then((data) {
+      ApiCoursesService().getQuiz(widget.quizId).then((data) {
         if (mounted) setState(() => _fallbackQuiz = data);
       });
     }
@@ -90,7 +90,7 @@ class _QuizScreenState extends State<QuizScreen> {
             ),
           )
           .toList();
-      MockCoursesService()
+      ApiCoursesService()
           .submitQuiz(widget.quizId, QuizSubmissionRequest(answers: answers))
           .then((resp) {
             if (mounted) {

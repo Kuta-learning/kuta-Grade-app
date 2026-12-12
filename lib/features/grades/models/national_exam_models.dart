@@ -1,5 +1,25 @@
 // Models representing National Exam papers, attempts, questions, and grading results.
 
+import 'content_access.dart';
+
+int? _examInt(dynamic value) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '');
+}
+
+bool _examBool(dynamic value) {
+  if (value is bool) return value;
+  return value?.toString().toLowerCase() == 'true';
+}
+
+Map<String, dynamic>? _examMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((key, value) => MapEntry(key.toString(), value));
+  }
+  return null;
+}
+
 enum ExamUserStatus {
   notStarted,
   inProgress,
@@ -27,6 +47,7 @@ class ExamPaperItem {
   final ExamUserStatus userStatus;
   final int? latestScore;
   final String? attemptId;
+  final ContentAccess access;
 
   const ExamPaperItem({
     required this.id,
@@ -37,18 +58,22 @@ class ExamPaperItem {
     required this.userStatus,
     this.latestScore,
     this.attemptId,
+    this.access = const ContentAccess.free(),
   });
 
   factory ExamPaperItem.fromJson(Map<String, dynamic> json) {
     return ExamPaperItem(
-      id: json['id'] as String? ?? '',
-      title: json['title'] as String? ?? '',
-      year: json['year'] as int?,
-      durationMinutes: json['durationMinutes'] as int?,
-      totalQuestions: json['totalQuestions'] as int?,
-      userStatus: ExamUserStatus.fromString(json['userStatus'] as String?),
-      latestScore: json['latestScore'] as int?,
-      attemptId: json['attemptId'] as String?,
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? json['name']?.toString() ?? '',
+      year: _examInt(json['year']),
+      durationMinutes: _examInt(json['durationMinutes']),
+      totalQuestions: _examInt(json['totalQuestions']),
+      userStatus: ExamUserStatus.fromString(
+        json['userStatus']?.toString() ?? json['status']?.toString(),
+      ),
+      latestScore: _examInt(json['latestScore']),
+      attemptId: json['attemptId']?.toString(),
+      access: ContentAccess.fromJson(json),
     );
   }
 }
@@ -62,9 +87,9 @@ class ExamOption {
 
   factory ExamOption.fromJson(Map<String, dynamic> json) {
     return ExamOption(
-      id: json['id'] as String? ?? '',
-      text: json['text'] as String? ?? '',
-      label: json['label'] as String?,
+      id: json['id']?.toString() ?? '',
+      text: json['text']?.toString() ?? json['optionText']?.toString() ?? '',
+      label: json['label']?.toString(),
     );
   }
 }
@@ -89,16 +114,23 @@ class ExamQuestion {
   });
 
   factory ExamQuestion.fromJson(Map<String, dynamic> json) {
+    final rawOptions = json['options'];
     return ExamQuestion(
-      id: json['id'] as String? ?? '',
-      order: json['order'] as int?,
-      text: json['text'] as String? ?? '',
-      imageUrl: json['imageUrl'] as String?,
-      options: ((json['options'] as List<dynamic>?) ?? [])
-          .map((opt) => ExamOption.fromJson(opt as Map<String, dynamic>))
+      id: json['id']?.toString() ?? json['questionId']?.toString() ?? '',
+      order: _examInt(json['order']),
+      text:
+          json['text']?.toString() ??
+          json['questionText']?.toString() ??
+          json['prompt']?.toString() ??
+          '',
+      imageUrl: json['imageUrl']?.toString(),
+      options: (rawOptions is List ? rawOptions : const <dynamic>[])
+          .map(_examMap)
+          .whereType<Map<String, dynamic>>()
+          .map(ExamOption.fromJson)
           .toList(),
-      selectedOptionId: json['selectedOptionId'] as String?,
-      isFlagged: json['isFlagged'] as bool? ?? false,
+      selectedOptionId: json['selectedOptionId']?.toString(),
+      isFlagged: _examBool(json['isFlagged']),
     );
   }
 }
@@ -119,15 +151,18 @@ class ExamAttempt {
   });
 
   factory ExamAttempt.fromJson(Map<String, dynamic> json) {
+    final rawQuestions = json['questions'];
     return ExamAttempt(
-      attemptId: json['attemptId'] as String? ?? json['id'] as String? ?? '',
-      examId: json['examId'] as String? ?? '',
-      timeRemainingSeconds: json['timeRemainingSeconds'] as int? ?? 0,
+      attemptId: json['attemptId']?.toString() ?? json['id']?.toString() ?? '',
+      examId: json['examId']?.toString() ?? json['exam']?.toString() ?? '',
+      timeRemainingSeconds: _examInt(json['timeRemainingSeconds']) ?? 0,
       currentQuestionIndex:
-          json['currentQuestionIndex'] as int? ??
-          json['lastQuestionIndex'] as int?,
-      questions: ((json['questions'] as List<dynamic>?) ?? [])
-          .map((q) => ExamQuestion.fromJson(q as Map<String, dynamic>))
+          _examInt(json['currentQuestionIndex']) ??
+          _examInt(json['lastQuestionIndex']),
+      questions: (rawQuestions is List ? rawQuestions : const <dynamic>[])
+          .map(_examMap)
+          .whereType<Map<String, dynamic>>()
+          .map(ExamQuestion.fromJson)
           .toList(),
     );
   }

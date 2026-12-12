@@ -8,6 +8,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/grades_bloc.dart';
+import '../models/content_access.dart';
 import '../models/note_models.dart';
 
 import '../widgets/learning_objectives_card.dart';
@@ -15,6 +16,7 @@ import '../widgets/lesson_resource_card.dart';
 import '../widgets/lesson_step_card.dart';
 import '../widgets/markdown_content_view.dart';
 import '../widgets/notes_loading_skeleton.dart';
+import '../widgets/content_access_badge.dart';
 
 /// Lesson Detail screen — displays interactive lesson content (objectives, body text,
 /// visual diagrams, steps, resources, and reading progress) for a selected chapter.
@@ -55,11 +57,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
         _lesson = null;
       }
       // Always forceRefresh to fetch fresh backend content, diagrams, resources
-      bloc.add(
-        LoadChapterLessonDetail(widget.chapterId, forceRefresh: true),
-      );
-      // Send reading progress to backend: POST /short-notes/chapters/:chapterId/progress {"isRead": true}
-      bloc.add(UpdateChapterProgressEvent(widget.chapterId, isRead: true));
+      bloc.add(LoadChapterLessonDetail(widget.chapterId, forceRefresh: true));
     } catch (_) {
       // BlocProvider unavailable — error shown via NotesError state
     }
@@ -162,17 +160,28 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                   if (state is LessonDetailLoaded &&
                       state.chapterId == widget.chapterId) {
                     setState(() => _lesson = state.lesson);
+                    // Never record reading progress for locked paid content.
+                    if (!state.lesson.access.requiresPurchase &&
+                        !state.lesson.access.isPreview) {
+                      context.read<NotesBloc>().add(
+                        UpdateChapterProgressEvent(
+                          widget.chapterId,
+                          isRead: true,
+                        ),
+                      );
+                    }
                   }
                 },
                 builder: (context, state) {
-                  final isMatchingLoaded = state is LessonDetailLoaded &&
+                  final isMatchingLoaded =
+                      state is LessonDetailLoaded &&
                       state.chapterId == widget.chapterId;
 
                   final lesson = isMatchingLoaded
                       ? state.lesson
                       : ((_lesson?.chapterId == widget.chapterId)
-                          ? _lesson
-                          : null);
+                            ? _lesson
+                            : null);
 
                   if (lesson != null) {
                     return _buildContent(lesson);
@@ -197,6 +206,10 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   }
 
   Widget _buildContent(LessonDetail lesson) {
+    if (lesson.access.requiresPurchase || lesson.access.isPreview) {
+      return _buildLockedContent(lesson);
+    }
+
     // Raw body text — includes markdown image syntax that MarkdownContentView will parse.
     final rawBody = lesson.bodyText.trim();
     final heading = lesson.sectionHeading.isNotEmpty
@@ -381,6 +394,74 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLockedContent(LessonDetail lesson) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 40),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.borderVariant),
+          boxShadow: AppElevation.cardLow,
+        ),
+        child: Column(
+          children: [
+            const ContentAccessBadge(
+              access: ContentAccess(state: ContentAccessState.locked),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              lesson.chapterTitle.isEmpty
+                  ? 'Chapter locked'
+                  : lesson.chapterTitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: AppTypography.fontFamilyPoppins,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.headlineDark,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Purchase this short note to unlock the complete content, explanations, and downloadable resources.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AppTypography.fontFamilyOpenSans,
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => showPurchasePrompt(
+                  context,
+                  contentTitle: lesson.chapterTitle,
+                  access: shortNoteAccess(lesson.access),
+                ),
+                icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                label: const Text('Purchase to unlock'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.orange500,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
