@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../models/profile_model.dart';
@@ -16,8 +17,8 @@ class ApiProfileService implements ProfileService {
   ApiProfileService({
     required ApiClient apiClient,
     required SharedPrefsStorage storage,
-  })  : _apiClient = apiClient,
-        _storage = storage;
+  }) : _apiClient = apiClient,
+       _storage = storage;
 
   @override
   Future<ProfileModel> getCurrentProfile() async {
@@ -28,11 +29,13 @@ class ApiProfileService implements ProfileService {
 
     try {
       final response = await _apiClient.client.get(ApiEndpoints.me);
-      if (response.statusCode == 200 &&
-          response.data is Map<String, dynamic>) {
-        final data = response.data as Map<String, dynamic>;
-        final userMap = data['profile'] ?? data['user'] ?? data;
-        final profile = ProfileModel.fromJson(userMap as Map<String, dynamic>);
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final userMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['profile', 'user'],
+        );
+        if (userMap == null) return await _loadCachedProfile();
+        final profile = ProfileModel.fromJson(userMap);
 
         // Refresh the local cache
         await _cacheProfile(profile);
@@ -68,9 +71,14 @@ class ApiProfileService implements ProfileService {
         },
       );
 
-      final data = response.data as Map<String, dynamic>;
-      final profileMap = data['profile'] ?? data['user'] ?? data;
-      final updated = ProfileModel.fromJson(profileMap as Map<String, dynamic>);
+      final profileMap = ApiResponse.resourceMap(
+        response.data,
+        keys: const ['profile', 'user'],
+      );
+      if (profileMap == null) {
+        throw const ProfileException('The server returned an invalid profile.');
+      }
+      final updated = ProfileModel.fromJson(profileMap);
 
       await _cacheProfile(updated);
       return updated;

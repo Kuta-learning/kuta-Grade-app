@@ -1,4 +1,17 @@
 /// Models for Quizzes, Questions, Options, Submissions, and Attempt Reviews.
+int _quizInt(dynamic value, [int fallback = 0]) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+Map<String, dynamic>? _quizMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((key, value) => MapEntry(key.toString(), value));
+  }
+  return null;
+}
+
 class QuizQuestionOption {
   final String id;
   final String optionText;
@@ -12,13 +25,13 @@ class QuizQuestionOption {
 
   factory QuizQuestionOption.fromJson(Map<String, dynamic> json) {
     return QuizQuestionOption(
-      id: json['id'] as String? ?? json['_id'] as String? ?? '',
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
       optionText:
-          json['optionText'] as String? ??
-          json['text'] as String? ??
-          json['title'] as String? ??
+          json['optionText']?.toString() ??
+          json['text']?.toString() ??
+          json['title']?.toString() ??
           '',
-      label: json['label'] as String?,
+      label: json['label']?.toString(),
     );
   }
 
@@ -47,16 +60,18 @@ class QuizQuestionModel {
   factory QuizQuestionModel.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'] as List<dynamic>? ?? [];
     return QuizQuestionModel(
-      id: json['id'] as String? ?? json['_id'] as String? ?? '',
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
       questionText:
-          json['questionText'] as String? ??
-          json['text'] as String? ??
-          json['prompt'] as String? ??
+          json['questionText']?.toString() ??
+          json['text']?.toString() ??
+          json['prompt']?.toString() ??
           '',
-      explanation: json['explanation'] as String?,
-      points: json['points'] as int? ?? 1,
+      explanation: json['explanation']?.toString(),
+      points: _quizInt(json['points'], 1),
       options: rawOptions
-          .map((o) => QuizQuestionOption.fromJson(o as Map<String, dynamic>))
+          .map(_quizMap)
+          .whereType<Map<String, dynamic>>()
+          .map(QuizQuestionOption.fromJson)
           .toList(),
     );
   }
@@ -101,17 +116,17 @@ class QuizDetailModel {
         .toList();
 
     return QuizDetailModel(
-      id: json['id'] as String? ?? json['_id'] as String? ?? '',
-      title: json['title'] as String? ?? json['name'] as String? ?? 'Quiz',
-      description: json['description'] as String?,
-      courseId: json['courseId'] as String?,
-      lessonId: json['lessonId'] as String?,
-      timeLimitMinutes:
-          json['timeLimitMinutes'] as int? ??
-          json['durationMinutes'] as int? ??
-          15,
-      passingScore: json['passingScore'] as int? ?? 70,
-      totalQuestions: json['totalQuestions'] as int? ?? questionsList.length,
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
+      title: json['title']?.toString() ?? json['name']?.toString() ?? 'Quiz',
+      description: json['description']?.toString(),
+      courseId: json['courseId']?.toString(),
+      lessonId: json['lessonId']?.toString(),
+      timeLimitMinutes: _quizInt(
+        json['timeLimitMinutes'] ?? json['durationMinutes'],
+        15,
+      ),
+      passingScore: _quizInt(json['passingScore'], 70),
+      totalQuestions: _quizInt(json['totalQuestions'], questionsList.length),
       questions: questionsList,
     );
   }
@@ -146,8 +161,8 @@ class QuizAnswerSubmissionItem {
 
   factory QuizAnswerSubmissionItem.fromJson(Map<String, dynamic> json) {
     return QuizAnswerSubmissionItem(
-      questionId: json['questionId'] as String? ?? '',
-      selectedOptionId: json['selectedOptionId'] as String? ?? '',
+      questionId: json['questionId']?.toString() ?? '',
+      selectedOptionId: json['selectedOptionId']?.toString() ?? '',
     );
   }
 }

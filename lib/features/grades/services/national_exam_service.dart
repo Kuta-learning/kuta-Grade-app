@@ -1,9 +1,10 @@
 import 'package:dio/dio.dart';
-import '../../../../core/cache/cache_manager.dart';
-import '../../../../core/cache/cache_response.dart';
-import '../../../../core/network/api_client.dart';
-import '../../../../core/network/api_endpoints.dart';
-import '../../../../core/storage/storage_keys.dart';
+import '../../../core/cache/cache_manager.dart';
+import '../../../core/cache/cache_response.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
+import '../../../core/storage/storage_keys.dart';
 import '../models/national_exam_dashboard_model.dart';
 import '../models/national_exam_models.dart';
 
@@ -55,10 +56,12 @@ class NationalExamService {
         ApiEndpoints.nationalExamsDashboard,
       );
 
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        return NationalExamDashboardModel.fromJson(
-          response.data as Map<String, dynamic>,
+      if (response.statusCode == 200) {
+        final data = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['dashboard'],
         );
+        if (data != null) return NationalExamDashboardModel.fromJson(data);
       }
       throw Exception('Unexpected response format from exam dashboard');
     } on DioException catch (e) {
@@ -77,13 +80,14 @@ class NationalExamService {
         ApiEndpoints.nationalExamsSubjects,
       );
 
-      if (response.statusCode == 200 && response.data is List) {
-        return (response.data as List)
-            .map(
-              (item) => NationalExamSubjectModel.fromJson(
-                item as Map<String, dynamic>,
-              ),
+      if (response.statusCode == 200) {
+        return ApiResponse.resourceList(
+              response.data,
+              keys: const ['subjects', 'items', 'results'],
             )
+            .map(ApiResponse.asMap)
+            .whereType<Map<String, dynamic>>()
+            .map(NationalExamSubjectModel.fromJson)
             .toList();
       }
       return [];
@@ -108,15 +112,14 @@ class NationalExamService {
       );
 
       if (response.statusCode == 200) {
-        final data = response.data;
-        List<dynamic> list = [];
-        if (data is Map<String, dynamic> && data['exams'] is List) {
-          list = data['exams'] as List<dynamic>;
-        } else if (data is List) {
-          list = data;
-        }
+        final list = ApiResponse.resourceList(
+          response.data,
+          keys: const ['exams', 'items', 'results'],
+        );
         return list
-            .map((item) => ExamPaperItem.fromJson(item as Map<String, dynamic>))
+            .map(ApiResponse.asMap)
+            .whereType<Map<String, dynamic>>()
+            .map(ExamPaperItem.fromJson)
             .toList();
       }
       return [];
@@ -129,19 +132,22 @@ class NationalExamService {
   }
 
   /// 4. POST /national-exams/{examId}/start
-  /// Starts exam timer and returns sanitized questions and saved progress.
+  /// Starts an exam or requests the limited preview payload.
+  ///
+  /// The server decides whether this is a full attempt or a limited preview
+  /// from the student's entitlement and the exam's access state.
   Future<ExamAttempt> startExamAttempt(String examId) async {
     try {
       final response = await _apiClient.client.post(
         ApiEndpoints.startExam(examId),
       );
 
-      if ((response.statusCode == 200 || response.statusCode == 201) &&
-          response.data is Map) {
-        final map = response.data is Map<String, dynamic>
-            ? response.data as Map<String, dynamic>
-            : (response.data as Map).map((k, v) => MapEntry(k.toString(), v));
-        return ExamAttempt.fromJson(map);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam', 'preview'],
+        );
+        if (map != null) return ExamAttempt.fromJson(map);
       }
       throw Exception('Failed to start exam attempt');
     } on DioException catch (e) {
@@ -168,7 +174,9 @@ class NationalExamService {
         ApiEndpoints.saveExamProgress(attemptId),
         data: payload,
       );
-      return response.statusCode == 200;
+      return response.statusCode == 200 ||
+          response.statusCode == 201 ||
+          response.statusCode == 204;
     } on DioException catch (_) {
       return false;
     }
@@ -179,21 +187,25 @@ class NationalExamService {
   Future<ExamResultReview> submitExamAttempt(
     String attemptId, {
     required List<ExamAnswerSubmission> answers,
+    int? timeRemainingSeconds,
   }) async {
     try {
       final payload = {
         'answers': answers.map((a) => a.toSubmitJson()).toList(),
+        if (timeRemainingSeconds != null)
+          'timeRemainingSeconds': timeRemainingSeconds,
       };
       final response = await _apiClient.client.post(
         ApiEndpoints.submitExam(attemptId),
         data: payload,
       );
 
-      if (response.statusCode == 200 && response.data is Map) {
-        final map = response.data is Map<String, dynamic>
-            ? response.data as Map<String, dynamic>
-            : (response.data as Map).map((k, v) => MapEntry(k.toString(), v));
-        return ExamResultReview.fromJson(map);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['result', 'attempt', 'review'],
+        );
+        if (map != null) return ExamResultReview.fromJson(map);
       }
       throw Exception('Failed to submit exam attempt');
     } on DioException catch (e) {
@@ -212,11 +224,12 @@ class NationalExamService {
         ApiEndpoints.examAttemptResult(attemptId),
       );
 
-      if (response.statusCode == 200 && response.data is Map) {
-        final map = response.data is Map<String, dynamic>
-            ? response.data as Map<String, dynamic>
-            : (response.data as Map).map((k, v) => MapEntry(k.toString(), v));
-        return ExamResultReview.fromJson(map);
+      if (response.statusCode == 200) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['result', 'attempt', 'review'],
+        );
+        if (map != null) return ExamResultReview.fromJson(map);
       }
       throw Exception('Failed to fetch exam results');
     } on DioException catch (e) {
@@ -225,5 +238,114 @@ class NationalExamService {
           : e.message;
       throw Exception(msg ?? 'Failed to load exam result');
     }
+  }
+
+  /// GET /national-exams/years
+  Future<List<Map<String, dynamic>>> getAvailableYears({
+    int? gradeLevel,
+    String? stream,
+  }) async {
+    final response = await _apiClient.client.get(
+      ApiEndpoints.nationalExamsYears,
+      queryParameters: {
+        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        if (stream != null && stream.isNotEmpty) 'stream': stream,
+      },
+    );
+    return ApiResponse.resourceList(
+      response.data,
+      keys: const ['years', 'items', 'results'],
+    ).map(ApiResponse.asMap).whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// GET /national-exams/years/:year/exams
+  Future<List<ExamPaperItem>> getExamsForYear(
+    int year, {
+    int? gradeLevel,
+    String? stream,
+  }) async {
+    final response = await _apiClient.client.get(
+      ApiEndpoints.nationalExamsByYear(year),
+      queryParameters: {
+        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        if (stream != null && stream.isNotEmpty) 'stream': stream,
+      },
+    );
+    return ApiResponse.resourceList(
+          response.data,
+          keys: const ['exams', 'items', 'results'],
+        )
+        .map(ApiResponse.asMap)
+        .whereType<Map<String, dynamic>>()
+        .map(ExamPaperItem.fromJson)
+        .toList();
+  }
+
+  /// POST /national-exams/purchases. Returns the server purchase request.
+  Future<Map<String, dynamic>> createPurchaseRequest(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _apiClient.client.post(
+      ApiEndpoints.nationalExamPurchases,
+      data: body,
+    );
+    return ApiResponse.resourceMap(
+          response.data,
+          keys: const ['purchase', 'request'],
+        ) ??
+        const {};
+  }
+
+  /// GET /national-exams/purchases
+  Future<List<Map<String, dynamic>>> getPurchases() async {
+    final response = await _apiClient.client.get(
+      ApiEndpoints.nationalExamPurchases,
+    );
+    return ApiResponse.resourceList(
+      response.data,
+      keys: const ['purchases', 'items', 'results'],
+    ).map(ApiResponse.asMap).whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// POST /national-exams/:examId/retake
+  Future<ExamAttempt> retakeExamAttempt(String examId) async {
+    final response = await _apiClient.client.post(
+      ApiEndpoints.retakeExam(examId),
+    );
+    final map = ApiResponse.resourceMap(
+      response.data,
+      keys: const ['attempt', 'exam'],
+    );
+    if (map == null) throw Exception('Invalid retake response');
+    return ExamAttempt.fromJson(map);
+  }
+
+  /// POST /national-exams/attempts/:attemptId/pause
+  Future<bool> pauseExamAttempt(
+    String attemptId, {
+    required int timeRemainingSeconds,
+    required List<ExamAnswerSubmission> answers,
+  }) async {
+    final response = await _apiClient.client.post(
+      ApiEndpoints.pauseExamAttempt(attemptId),
+      data: {
+        'timeRemainingSeconds': timeRemainingSeconds,
+        'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
+      },
+    );
+    return response.statusCode == 200 || response.statusCode == 201;
+  }
+
+  /// POST /national-exams/attempts/:attemptId/resume
+  Future<ExamAttempt> resumeExamAttempt(String attemptId) async {
+    final response = await _apiClient.client.post(
+      ApiEndpoints.resumeExamAttempt(attemptId),
+    );
+    final map = ApiResponse.resourceMap(
+      response.data,
+      keys: const ['attempt', 'exam'],
+    );
+    if (map == null) throw Exception('Invalid resume response');
+    return ExamAttempt.fromJson(map);
   }
 }

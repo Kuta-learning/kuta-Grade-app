@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../storage/shared_prefs_storage.dart';
 import '../storage/storage_keys.dart';
 import 'api_endpoints.dart';
+import 'api_response.dart';
 import 'app_http_logger.dart';
 
 /// Dio interceptor that:
@@ -13,17 +14,17 @@ class AuthInterceptor extends QueuedInterceptor {
   final Dio _refreshDio;
 
   AuthInterceptor({required this.dio})
-      : _refreshDio = Dio(
-          BaseOptions(
-            baseUrl: ApiEndpoints.baseUrl,
-            connectTimeout: const Duration(seconds: 15),
-            receiveTimeout: const Duration(seconds: 15),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-          ),
-        ) {
+    : _refreshDio = Dio(
+        BaseOptions(
+          baseUrl: ApiEndpoints.baseUrl,
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        ),
+      ) {
     _refreshDio.interceptors.add(AppHttpLogger());
   }
 
@@ -54,14 +55,19 @@ class AuthInterceptor extends QueuedInterceptor {
     final is401 = response?.statusCode == 401;
 
     // Do NOT attempt token refresh for login, register, or refresh-token calls themselves
-    final isAuthEndpoint = path.contains(ApiEndpoints.login) ||
+    final isAuthEndpoint =
+        path.contains(ApiEndpoints.login) ||
         path.contains(ApiEndpoints.register) ||
         path.contains(ApiEndpoints.refreshToken);
 
-    if (is401 && !isAuthEndpoint) {
+    final alreadyRefreshed =
+        err.requestOptions.extra['authRefreshAttempted'] == true;
+
+    if (is401 && !isAuthEndpoint && !alreadyRefreshed) {
       final storage = SharedPrefsStorage.instanceOrNull;
-      final refreshToken =
-          await storage?.getString(StorageKeys.authRefreshToken);
+      final refreshToken = await storage?.getString(
+        StorageKeys.authRefreshToken,
+      );
 
       if (refreshToken != null && refreshToken.isNotEmpty) {
         try {
@@ -71,11 +77,10 @@ class AuthInterceptor extends QueuedInterceptor {
             data: {'refreshToken': refreshToken},
           );
 
-          if (refreshResponse.statusCode == 200 &&
-              refreshResponse.data is Map<String, dynamic>) {
-            final data = refreshResponse.data as Map<String, dynamic>;
-            final newToken = data['token'] as String?;
-            final newRefreshToken = data['refreshToken'] as String?;
+          if (refreshResponse.statusCode == 200) {
+            final data = ApiResponse.resourceMap(refreshResponse.data);
+            final newToken = data?['token'] as String?;
+            final newRefreshToken = data?['refreshToken'] as String?;
 
             if (newToken != null && newToken.isNotEmpty) {
               await storage?.setString(StorageKeys.authToken, newToken);
@@ -89,6 +94,7 @@ class AuthInterceptor extends QueuedInterceptor {
               // Update the failed request options with the new token and retry
               final originalOptions = err.requestOptions;
               originalOptions.headers['Authorization'] = 'Bearer $newToken';
+              originalOptions.extra['authRefreshAttempted'] = true;
 
               final retryResponse = await dio.fetch(originalOptions);
               return handler.resolve(retryResponse);
@@ -98,6 +104,7 @@ class AuthInterceptor extends QueuedInterceptor {
           // Refresh failed - session has expired. Clear local token cache.
           await storage?.remove(StorageKeys.authToken);
           await storage?.remove(StorageKeys.authRefreshToken);
+          await storage?.remove(StorageKeys.authUser);
         }
       }
     }

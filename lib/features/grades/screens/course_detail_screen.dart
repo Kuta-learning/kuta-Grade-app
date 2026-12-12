@@ -10,7 +10,7 @@ import '../../../core/widgets/rive_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/course_models.dart';
 
-import '../services/mock_courses_service.dart';
+import '../services/api_courses_service.dart';
 import '../widgets/grade_screen_shell.dart';
 
 /// Screen displaying the full structure of a course (chapters, topics, lessons, quizzes).
@@ -52,7 +52,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         bloc.add(LoadCourseDetail(widget.courseId));
       }
     } catch (_) {
-      MockCoursesService().getCourseDetails(widget.courseId).then((data) {
+      ApiCoursesService().getCourseDetails(widget.courseId).then((data) {
         if (mounted) setState(() => _fallbackCourse = data);
       });
     }

@@ -287,7 +287,12 @@ class AppRouter {
         builder: (context, state) {
           final examId = state.uri.queryParameters['examId'] ?? '';
           final title = state.uri.queryParameters['title'] ?? 'National Exam';
-          return NationalExamAttemptScreen(examId: examId, title: title);
+          final preview = state.uri.queryParameters['preview'] == 'true';
+          return NationalExamAttemptScreen(
+            examId: examId,
+            title: title,
+            preview: preview,
+          );
         },
       ),
       GoRoute(
@@ -403,8 +408,10 @@ class MainGradeAppShell extends StatefulWidget {
 class _MainGradeAppShellState extends State<MainGradeAppShell> {
   /// Global keys for the 4 bottom-nav tabs, visited in tour order:
   /// Exams, Notes, Practice, Profile.
-  final List<GlobalKey> _navItemKeys =
-      List.generate(4, (_) => GlobalKey(debugLabel: 'introNavItem'));
+  final List<GlobalKey> _navItemKeys = List.generate(
+    4,
+    (_) => GlobalKey(debugLabel: 'introNavItem'),
+  );
 
   bool _introShown = false;
 

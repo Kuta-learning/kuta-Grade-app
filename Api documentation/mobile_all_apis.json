@@ -1,0 +1,776 @@
+{
+  "title": "Kuta Learning Mobile App - Complete API Reference",
+  "version": "2.1.0",
+  "baseUrl": "http://23.88.34.41/api ",
+  "mediaBaseUrl": "http://23.88.34.41/uploads/",
+  
+  "modules": {
+    "system": [
+      {
+        "name": "Health Check",
+        "method": "GET",
+        "path": "/health",
+        "fullPathExample": "http://23.88.34.41/api/health",
+        "auth": false
+      }
+    ],
+    "authAndProfile": [
+      {
+        "name": "Login (Email + Password)",
+        "method": "POST",
+        "path": "/auth/login",
+        "auth": false,
+        "body": {
+          "email": "student@example.com",
+          "password": "Password123"
+        },
+        "responseExample": {
+          "token": "<jwt_access_token_7d>",
+          "refreshToken": "<jwt_refresh_token_30d>",
+          "role": "STUDENT",
+          "profile": {
+            "id": "uuid",
+            "email": "student@example.com",
+            "role": "STUDENT",
+            "name": "Student Name",
+            "gradeLevel": 12,
+            "stream": "NATURAL",
+            "isPremium": false,
+            "onboardingCompleted": true,
+            "avatarUrl": null
+          }
+        }
+      },
+      {
+        "name": "Google Sign-In / Sign-Up",
+        "method": "POST",
+        "path": "/auth/google",
+        "auth": false,
+        "body": {
+          "idToken": "<google_id_token>"
+        },
+        "notes": "Accepts idToken, credential, or token. Returns the same shape as /auth/login."
+      },
+      {
+        "name": "Register Student (Grades 1-12)",
+        "method": "POST",
+        "path": "/auth/register",
+        "auth": false,
+        "aliases": ["/auth/register/grades"],
+        "body": {
+          "email": "student@example.com",
+          "password": "Password123",
+          "name": "Student Name",
+          "gradeLevel": 12,
+          "stream": "NATURAL"
+        },
+        "notes": "gradeLevel (optional, 1-12) and stream ('NATURAL' | 'SOCIAL' if grade 12) can be omitted on signup and set later via /auth/onboarding."
+      },
+      {
+        "name": "Register Kids (Grades 1-6)",
+        "method": "POST",
+        "path": "/auth/register/kids",
+        "auth": false,
+        "body": {
+          "email": "kid@example.com",
+          "password": "Password123",
+          "name": "Kid Name",
+          "gradeLevel": 4
+        }
+      },
+      {
+        "name": "Refresh JWT Token",
+        "method": "POST",
+        "path": "/auth/refresh-token",
+        "auth": false,
+        "body": {
+          "refreshToken": "<jwt_refresh_token>"
+        }
+      },
+      {
+        "name": "Forgot Password - Request OTP",
+        "method": "POST",
+        "path": "/auth/forgot-password",
+        "auth": false,
+        "body": {
+          "email": "student@example.com"
+        }
+      },
+      {
+        "name": "Verify OTP",
+        "method": "POST",
+        "path": "/auth/verify-otp",
+        "auth": false,
+        "body": {
+          "email": "student@example.com",
+          "otp": "123456",
+          "type": "FORGOT_PASSWORD"
+        },
+        "responseExample": {
+          "message": "Code verified successfully.",
+          "resetToken": "<15m_reset_token>"
+        }
+      },
+      {
+        "name": "Reset Password",
+        "method": "POST",
+        "path": "/auth/reset-password",
+        "auth": false,
+        "body": {
+          "email": "student@example.com",
+          "password": "NewPassword123",
+          "resetToken": "<resetToken_from_verify_otp>"
+        },
+        "notes": "Accepts resetToken (from /auth/verify-otp) or otp."
+      },
+      {
+        "name": "Get Current User Profile",
+        "method": "GET",
+        "path": "/auth/me",
+        "auth": true
+      },
+      {
+        "name": "Submit Student Onboarding (Grade & Stream)",
+        "method": "POST",
+        "path": "/auth/onboarding",
+        "auth": true,
+        "body": {
+          "gradeLevel": 12,
+          "stream": "NATURAL"
+        },
+        "notes": "stream ('NATURAL' | 'SOCIAL') is required when gradeLevel is 12."
+      },
+      {
+        "name": "Update Student Profile",
+        "method": "PUT",
+        "path": "/auth/profile",
+        "auth": true,
+        "body": {
+          "name": "Updated Name",
+          "avatarUrl": "/uploads/avatar.png",
+          "gradeLevel": 12,
+          "stream": "SOCIAL"
+        }
+      },
+      {
+        "name": "Request Change Password OTP (Authenticated)",
+        "method": "POST",
+        "path": "/auth/change-password/request-otp",
+        "auth": true
+      },
+      {
+        "name": "Change Password (Authenticated)",
+        "method": "POST",
+        "path": "/auth/change-password",
+        "auth": true,
+        "body": {
+          "currentPassword": "OldPassword123",
+          "newPassword": "NewPassword123",
+          "otp": "123456"
+        }
+      }
+    ],
+    "coursesLessonsAndProgress": [
+      {
+        "name": "List Courses",
+        "method": "GET",
+        "path": "/courses",
+        "auth": "optional",
+        "queryParams": {
+          "gradeLevel": "optional integer"
+        }
+      },
+      {
+        "name": "Get Course Details (Chapters, Topics, Lessons)",
+        "method": "GET",
+        "path": "/courses/:id",
+        "auth": "optional"
+      },
+      {
+        "name": "List Course Chapters",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters",
+        "auth": true
+      },
+      {
+        "name": "List Chapter Topics",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics",
+        "auth": true
+      },
+      {
+        "name": "List Topic Lessons",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/lessons",
+        "auth": true
+      },
+      {
+        "name": "List Lesson Contents",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/lessons/:lessonId/contents",
+        "auth": true
+      },
+      {
+        "name": "Get Lesson Detail with Completion & Sequential Lock State",
+        "method": "GET",
+        "path": "/lessons/:id",
+        "auth": true
+      },
+      {
+        "name": "Get Course Progress",
+        "method": "GET",
+        "path": "/progress/courses/:courseId",
+        "auth": true
+      },
+      {
+        "name": "Mark Lesson Completed",
+        "method": "POST",
+        "path": "/progress/lessons/:lessonId/complete",
+        "auth": true
+      }
+    ],
+    "quizzesAndPractice": [
+      {
+        "name": "Get Topic Quiz",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/quiz",
+        "auth": true
+      },
+      {
+        "name": "Check Topic Quiz Availability",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/quiz/availability",
+        "auth": true
+      },
+      {
+        "name": "Get My Attempts on Topic Quiz",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/quiz/attempts",
+        "auth": true
+      },
+      {
+        "name": "Start Topic Quiz Attempt",
+        "method": "POST",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/quiz/:quizId/start",
+        "auth": true
+      },
+      {
+        "name": "Submit Topic Quiz Attempt",
+        "method": "POST",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/quiz/:quizId/submit",
+        "auth": true,
+        "body": {
+          "answers": [
+            {
+              "questionId": "uuid",
+              "selectedOptionId": "uuid",
+              "selectedOptionIds": ["uuid"],
+              "textResponse": "optional text"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Get Quiz by Topic ID (Flat)",
+        "method": "GET",
+        "path": "/quizzes/topic/:topicId",
+        "auth": true
+      },
+      {
+        "name": "Get Quiz by Quiz ID (Flat)",
+        "method": "GET",
+        "path": "/quizzes/:quizId",
+        "auth": true
+      },
+      {
+        "name": "Submit Quiz by Quiz ID (Flat)",
+        "method": "POST",
+        "path": "/quizzes/:quizId/submit",
+        "auth": true,
+        "body": {
+          "answers": [
+            {
+              "questionId": "uuid",
+              "selectedOptionId": "uuid",
+              "selectedOptionIds": ["uuid"],
+              "textResponse": "optional text"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Get Quiz Attempt Result",
+        "method": "GET",
+        "path": "/quiz-attempts/:id",
+        "aliases": ["/quizzes/attempts/:id"],
+        "auth": true
+      },
+      {
+        "name": "Get Topic Bank Questions",
+        "method": "GET",
+        "path": "/courses/:courseId/chapters/:chapterId/topics/:topicId/bank",
+        "auth": true
+      },
+      {
+        "name": "Get Random Practice Question",
+        "method": "GET",
+        "path": "/practice/random-question",
+        "auth": true
+      },
+      {
+        "name": "Verify Random Practice Question",
+        "method": "POST",
+        "path": "/practice/random-question/verify",
+        "auth": true,
+        "body": {
+          "questionId": "uuid",
+          "selectedOptionId": "uuid",
+          "selectedOptionIds": ["uuid"],
+          "textResponse": "optional text"
+        }
+      },
+      {
+        "name": "List Practice Topics",
+        "method": "GET",
+        "path": "/practice/topics",
+        "auth": true
+      },
+      {
+        "name": "Start Topic Practice Session",
+        "method": "POST",
+        "path": "/practice/topics/:topicId/start",
+        "auth": true
+      },
+      {
+        "name": "Get Practice Attempt",
+        "method": "GET",
+        "path": "/practice/attempts/:attemptId",
+        "auth": true
+      },
+      {
+        "name": "Submit Practice Attempt",
+        "method": "POST",
+        "path": "/practice/attempts/:attemptId/submit",
+        "auth": true,
+        "body": {
+          "answers": [
+            {
+              "questionId": "uuid",
+              "selectedOptionId": "uuid",
+              "selectedOptionIds": ["uuid"],
+              "textResponse": "optional text"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Get Practice Preview Questions",
+        "method": "POST",
+        "path": "/practice/preview",
+        "auth": true,
+        "body": {
+          "topicIds": ["topic-uuid"]
+        }
+      }
+    ],
+    "nationalExamsAndBundles": [
+      {
+        "name": "Exam Simulator Dashboard & Subjects",
+        "method": "GET",
+        "path": "/national-exams/dashboard",
+        "auth": true,
+        "queryParams": {
+          "gradeLevel": "optional integer (6, 8, 12)",
+          "stream": "optional NATURAL | SOCIAL | COMMON"
+        }
+      },
+      {
+        "name": "List Exam Subjects",
+        "method": "GET",
+        "path": "/national-exams/subjects",
+        "auth": true,
+        "queryParams": {
+          "gradeLevel": "optional integer",
+          "stream": "optional string"
+        }
+      },
+      {
+        "name": "List Available Exam Years & Year Bundle Pricing",
+        "method": "GET",
+        "path": "/national-exams/years",
+        "auth": true,
+        "queryParams": {
+          "gradeLevel": "optional integer",
+          "stream": "optional string"
+        }
+      },
+      {
+        "name": "List All Exams for One Year Across All Subjects",
+        "method": "GET",
+        "path": "/national-exams/years/:year/exams",
+        "auth": true,
+        "queryParams": {
+          "gradeLevel": "optional integer",
+          "stream": "optional string"
+        }
+      },
+      {
+        "name": "List Exams by Subject with Effective Access & Bundle Options",
+        "method": "GET",
+        "path": "/national-exams/subjects/:subjectId/exams",
+        "auth": true,
+        "queryParams": {
+          "order": "desc | asc (default desc)",
+          "gradeLevel": "optional integer",
+          "stream": "optional string"
+        }
+      },
+      {
+        "name": "Create Exam or Bundle Purchase Request (Recommended)",
+        "method": "POST",
+        "path": "/national-exams/purchases",
+        "auth": true,
+        "role": "STUDENT",
+        "requestBodies": {
+          "multiExam": {
+            "scope": "MULTI_EXAM",
+            "examIds": ["exam-uuid-1", "exam-uuid-2"],
+            "includesExams": true,
+            "includesShortNotes": true
+          },
+          "oneOrMoreSubjectsAllYears": {
+            "scope": "SUBJECT",
+            "subjectIds": ["subject-uuid-1", "subject-uuid-2"],
+            "gradeLevel": 12,
+            "includesExams": true,
+            "includesShortNotes": false
+          },
+          "oneYearAllSubjects": {
+            "scope": "YEAR",
+            "year": 2024,
+            "gradeLevel": 12,
+            "includesExams": true,
+            "includesShortNotes": false
+          },
+          "allSubjectsAllYears": {
+            "scope": "ALL_SUBJECTS",
+            "allSubjects": true,
+            "gradeLevel": 12,
+            "includesExams": true,
+            "includesShortNotes": true
+          }
+        },
+        "notes": "Starts with status=PENDING until Super Admin confirms payment. Duplicate pending requests return 409 with purchaseId."
+      },
+      {
+        "name": "Create Single Exam Purchase (Legacy)",
+        "method": "POST",
+        "path": "/national-exams/:examId/purchases",
+        "auth": true,
+        "role": "STUDENT",
+        "body": {
+          "includesShortNotes": false
+        }
+      },
+      {
+        "name": "List Student's Exam & Bundle Purchases",
+        "method": "GET",
+        "path": "/national-exams/purchases",
+        "auth": true,
+        "role": "STUDENT"
+      },
+      {
+        "name": "Start or Resume National Exam Attempt",
+        "method": "POST",
+        "path": "/national-exams/:examId/start",
+        "auth": true,
+        "notes": "Returns 403 { isPurchaseRequired: true, perExamPrice, shortNotesPrice } if PAID and locked; returns first 5 questions if PREVIEW and locked."
+      },
+      {
+        "name": "Retake National Exam Attempt",
+        "method": "POST",
+        "path": "/national-exams/:examId/retake",
+        "auth": true
+      },
+      {
+        "name": "Pause Exam Attempt",
+        "method": "POST",
+        "path": "/national-exams/attempts/:attemptId/pause",
+        "auth": true,
+        "body": {
+          "answers": [
+            {
+              "questionId": "uuid",
+              "selectedOptionId": "uuid",
+              "textResponse": "optional text",
+              "isFlagged": false
+            }
+          ],
+          "timeRemainingSeconds": 3600
+        }
+      },
+      {
+        "name": "Resume Exam Attempt",
+        "method": "POST",
+        "path": "/national-exams/attempts/:attemptId/resume",
+        "auth": true
+      },
+      {
+        "name": "Save Exam Progress",
+        "method": "PUT",
+        "path": "/national-exams/attempts/:attemptId/save-progress",
+        "auth": true,
+        "body": {
+          "answers": [
+            {
+              "questionId": "uuid",
+              "selectedOptionId": "uuid",
+              "textResponse": "optional text",
+              "isFlagged": false
+            }
+          ],
+          "timeRemainingSeconds": 3540
+        }
+      },
+      {
+        "name": "Submit Exam Attempt",
+        "method": "POST",
+        "path": "/national-exams/attempts/:attemptId/submit",
+        "auth": true,
+        "body": {
+          "answers": [
+            {
+              "questionId": "uuid",
+              "selectedOptionId": "uuid",
+              "textResponse": "optional text",
+              "isFlagged": false
+            }
+          ],
+          "timeRemainingSeconds": 3200
+        }
+      },
+      {
+        "name": "Get Exam Attempt Results & Explanations",
+        "method": "GET",
+        "path": "/national-exams/attempts/:attemptId",
+        "auth": true
+      }
+    ],
+    "shortNotes": [
+      {
+        "name": "Get Short Notes Pricing & Subject Unlock Status",
+        "method": "GET",
+        "path": "/short-notes/pricing",
+        "auth": true,
+        "role": "STUDENT",
+        "queryParams": {
+          "gradeLevel": "optional integer",
+          "stream": "optional string"
+        }
+      },
+      {
+        "name": "Purchase Short Notes (Single Subject, Multiple Subjects, or All Subjects)",
+        "method": "POST",
+        "path": "/short-notes/purchases",
+        "auth": true,
+        "role": "STUDENT",
+        "requestBodies": {
+          "singleSubject": { "scope": "SUBJECT", "subjectId": "sub-uuid", "gradeLevel": 12 },
+          "multipleSubjects": { "scope": "SUBJECT", "subjectIds": ["sub-1", "sub-2"], "gradeLevel": 12 },
+          "allSubjects": { "scope": "ALL_SUBJECTS", "allSubjects": true, "gradeLevel": 12 }
+        }
+      },
+      {
+        "name": "List Student's Short Notes Purchases",
+        "method": "GET",
+        "path": "/short-notes/purchases",
+        "auth": true,
+        "role": "STUDENT"
+      },
+      {
+        "name": "List Short Notes Subjects",
+        "method": "GET",
+        "path": "/short-notes/subjects",
+        "auth": true,
+        "queryParams": {
+          "gradeLevel": "optional integer",
+          "stream": "optional string"
+        }
+      },
+      {
+        "name": "Get Subject Short Notes Chapters (Supports Topic Filter)",
+        "method": "GET",
+        "path": "/short-notes/subjects/:subjectId",
+        "auth": true,
+        "queryParams": {
+          "grade": "optional integer (9 | 10 | 11 | 12)",
+          "topicId": "optional topic UUID"
+        }
+      },
+      {
+        "name": "Filter Short Notes by Grade, Subject, Topic & Year",
+        "method": "GET",
+        "path": "/short-notes/notes",
+        "auth": true,
+        "queryParams": {
+          "gradeLevel": "optional integer",
+          "subjectId": "optional subject UUID",
+          "topicId": "optional topic UUID",
+          "year": "optional integer"
+        }
+      },
+      {
+        "name": "Get Note Chapter Detail",
+        "method": "GET",
+        "path": "/short-notes/chapters/:chapterId",
+        "auth": true,
+        "notes": "Returns 403 { isShortNotesPurchaseRequired: true } if PAID and locked."
+      },
+      {
+        "name": "Update Chapter Reading Progress",
+        "method": "POST",
+        "path": "/short-notes/chapters/:chapterId/progress",
+        "auth": true,
+        "body": {
+          "readPercentage": 100,
+          "isRead": true
+        }
+      },
+      {
+        "name": "Get Chapter PDF Download URL",
+        "method": "GET",
+        "path": "/short-notes/chapters/:chapterId/download",
+        "auth": true
+      }
+    ],
+    "topicFilteringRecommendationsAndKeys": [
+      {
+        "name": "List Topics Available for Exam Subject / Year / Grade",
+        "method": "GET",
+        "path": "/student/subjects/:subjectId/topics",
+        "auth": true,
+        "role": "STUDENT",
+        "queryParams": {
+          "year": "optional integer",
+          "gradeLevel": "optional integer"
+        }
+      },
+      {
+        "name": "Filter Exam Questions by Subject, Topic, Year & Grade",
+        "method": "GET",
+        "path": "/student/questions",
+        "auth": true,
+        "role": "STUDENT",
+        "queryParams": {
+          "subjectId": "required subject UUID",
+          "topicId": "optional topic UUID (provide topicId or year)",
+          "year": "optional integer",
+          "gradeLevel": "optional integer"
+        }
+      },
+      {
+        "name": "From Short Notes -> Exams: Recommend Exams & Sample Questions by Topic",
+        "method": "GET",
+        "path": "/national-exams/recommendations",
+        "auth": true,
+        "role": "STUDENT",
+        "queryParams": {
+          "topicId": "required topic UUID"
+        }
+      },
+      {
+        "name": "From Exams -> Short Notes: Recommend Short Notes by Topic",
+        "method": "GET",
+        "path": "/short-notes/recommendations",
+        "auth": true,
+        "role": "STUDENT",
+        "queryParams": {
+          "topicId": "required topic UUID"
+        }
+      },
+      {
+        "name": "Redeem School Activation Key",
+        "method": "POST",
+        "path": "/student/redeem-key",
+        "auth": true,
+        "role": "STUDENT",
+        "body": {
+          "code": "KUTA-XXXX-XXXX"
+        }
+      }
+    ],
+    "bookmarksAndMedia": [
+      {
+        "name": "Toggle Bookmark",
+        "method": "POST",
+        "path": "/bookmarks/toggle",
+        "auth": true,
+        "body": {
+          "type": "EXAM_QUESTION | NOTE_CHAPTER | COURSE_LESSON | QUIZ_QUESTION",
+          "itemId": "uuid",
+          "title": "optional title",
+          "subjectId": "optional subject UUID",
+          "metadata": {}
+        }
+      },
+      {
+        "name": "List Student Bookmarks",
+        "method": "GET",
+        "path": "/bookmarks",
+        "auth": true,
+        "queryParams": {
+          "type": "optional enum",
+          "subjectId": "optional UUID",
+          "page": "optional integer (default 1)",
+          "limit": "optional integer (default 50, max 100)"
+        }
+      },
+      {
+        "name": "Check Single Bookmark State",
+        "method": "GET",
+        "path": "/bookmarks/check",
+        "auth": true,
+        "queryParams": {
+          "type": "EXAM_QUESTION | NOTE_CHAPTER | COURSE_LESSON | QUIZ_QUESTION",
+          "itemId": "uuid"
+        }
+      },
+      {
+        "name": "Delete Bookmark",
+        "method": "DELETE",
+        "path": "/bookmarks/:id",
+        "auth": true
+      },
+      {
+        "name": "Get Upload Limits",
+        "method": "GET",
+        "path": "/upload/limits",
+        "auth": true
+      },
+      {
+        "name": "Upload File (Avatar / Attachment)",
+        "method": "POST",
+        "path": "/upload",
+        "auth": true,
+        "contentType": "multipart/form-data",
+        "formField": "file",
+        "responseExample": {
+          "url": "/uploads/file-123.png",
+          "filename": "file-123.png",
+          "resourceType": "image"
+        }
+      },
+      {
+        "name": "Download Stored Upload File",
+        "method": "GET",
+        "path": "/upload/download",
+        "auth": true,
+        "queryParams": {
+          "url": "required /uploads/<filename> or full URL",
+          "filename": "optional download filename",
+          "inline": "optional true | false"
+        }
+      }
+    ]
+  }
+}

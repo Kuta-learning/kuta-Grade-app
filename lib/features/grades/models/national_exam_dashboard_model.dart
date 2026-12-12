@@ -16,25 +16,34 @@ class NationalExamDashboardModel {
   });
 
   factory NationalExamDashboardModel.fromJson(Map<String, dynamic> json) {
+    final rawSubjects = json['subjects'];
+    final subjects = rawSubjects is List
+        ? rawSubjects
+              .map((item) {
+                if (item is Map<String, dynamic>) return item;
+                if (item is Map) {
+                  return item.map(
+                    (key, value) => MapEntry(key.toString(), value),
+                  );
+                }
+                return null;
+              })
+              .whereType<Map<String, dynamic>>()
+              .map(NationalExamSubjectModel.fromJson)
+              .toList()
+        : <NationalExamSubjectModel>[];
+    final student = json['student'] ?? json['profile'] ?? json['user'];
+    final banner =
+        json['bannerExam'] ?? json['activeExam'] ?? json['currentExam'];
     return NationalExamDashboardModel(
       student: StudentInfo.fromJson(
-        (json['student'] as Map<String, dynamic>?) ?? {},
+        student is Map<String, dynamic> ? student : const {},
       ),
-      bannerExam:
-          json['bannerExam'] != null &&
-              json['bannerExam'] is Map<String, dynamic>
-          ? BannerExamInfo.fromJson(json['bannerExam'] as Map<String, dynamic>)
+      bannerExam: banner is Map<String, dynamic>
+          ? BannerExamInfo.fromJson(banner)
           : null,
-      subjectsCount:
-          json['subjectsCount'] as int? ??
-          (json['subjects'] as List<dynamic>?)?.length ??
-          0,
-      subjects: ((json['subjects'] as List<dynamic>?) ?? [])
-          .map(
-            (item) =>
-                NationalExamSubjectModel.fromJson(item as Map<String, dynamic>),
-          )
-          .toList(),
+      subjectsCount: _asInt(json['subjectsCount']) ?? subjects.length,
+      subjects: subjects,
     );
   }
 
@@ -74,10 +83,10 @@ class StudentInfo {
 
   factory StudentInfo.fromJson(Map<String, dynamic> json) {
     return StudentInfo(
-      name: json['name'] as String? ?? 'Student',
-      gradeLevel: json['gradeLevel'] as int? ?? 0,
+      name: json['name']?.toString() ?? 'Student',
+      gradeLevel: _asInt(json['gradeLevel']) ?? 0,
       stream: json['stream'] as String? ?? 'NATURAL',
-      isPremium: json['isPremium'] as bool? ?? false,
+      isPremium: _asBool(json['isPremium']) ?? false,
     );
   }
 
@@ -123,23 +132,29 @@ class BannerExamInfo {
         : double.tryParse(rawProgress?.toString() ?? '');
 
     final answered =
-        json['answeredQuestions'] as int? ??
-        json['currentQuestion'] as int? ??
-        json['answeredCount'] as int?;
+        _asInt(json['answeredQuestions']) ??
+        _asInt(json['currentQuestion']) ??
+        _asInt(json['answeredCount']);
     final total =
-        json['totalQuestions'] as int? ??
-        json['questionsCount'] as int? ??
-        json['totalCount'] as int?;
+        _asInt(json['totalQuestions']) ??
+        _asInt(json['questionsCount']) ??
+        _asInt(json['totalCount']);
 
     return BannerExamInfo(
-      attemptId: json['attemptId'] as String?,
-      examId: json['examId'] as String?,
-      title: json['title'] as String? ?? 'National Exam',
-      subjectName: json['subjectName'] as String? ?? 'Subject',
-      year: json['year'] as int?,
-      status: json['status'] as String?,
-      action: json['action'] as String? ?? 'Start Exam',
-      timeRemainingSeconds: json['timeRemainingSeconds'] as int? ?? 0,
+      attemptId: json['attemptId']?.toString(),
+      examId: json['examId']?.toString() ?? json['id']?.toString(),
+      title:
+          json['title']?.toString() ??
+          json['examTitle']?.toString() ??
+          'National Exam',
+      subjectName:
+          json['subjectName']?.toString() ??
+          json['subject']?.toString() ??
+          'Subject',
+      year: _asInt(json['year']),
+      status: json['status']?.toString(),
+      action: json['action']?.toString() ?? 'Start Exam',
+      timeRemainingSeconds: _asInt(json['timeRemainingSeconds']) ?? 0,
       answeredQuestions: answered,
       totalQuestions: total,
       progress: prog,
@@ -238,17 +253,17 @@ class NationalExamSubjectModel {
         : double.tryParse(rawProgress?.toString() ?? '0') ?? 0.0;
 
     return NationalExamSubjectModel(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      code: json['code'] as String? ?? '',
-      stream: json['stream'] as String? ?? 'NATURAL',
-      description: json['description'] as String? ?? '',
-      subcategories: json['subcategories'] as String? ?? '',
-      iconKey: json['icon'] as String? ?? 'book',
-      hexColor: json['color'] as String? ?? '#3B82F6',
-      totalExams: json['totalExams'] as int? ?? 0,
-      totalQuestions: json['totalQuestions'] as int? ?? 0,
-      completedExams: json['completedExams'] as int? ?? 0,
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? json['title']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      stream: json['stream']?.toString() ?? 'NATURAL',
+      description: json['description']?.toString() ?? '',
+      subcategories: json['subcategories']?.toString() ?? '',
+      iconKey: json['icon']?.toString() ?? 'book',
+      hexColor: json['color']?.toString() ?? '#3B82F6',
+      totalExams: _asInt(json['totalExams']) ?? 0,
+      totalQuestions: _asInt(json['totalQuestions']) ?? 0,
+      completedExams: _asInt(json['completedExams']) ?? 0,
       progressPercentage: progress,
     );
   }
@@ -305,4 +320,18 @@ class NationalExamSubjectModel {
   Color get iconBackgroundColor {
     return parsedColor.withValues(alpha: 0.12);
   }
+}
+
+int? _asInt(dynamic value) {
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '');
+}
+
+bool? _asBool(dynamic value) {
+  if (value is bool) return value;
+  if (value is String) {
+    if (value.toLowerCase() == 'true') return true;
+    if (value.toLowerCase() == 'false') return false;
+  }
+  return null;
 }

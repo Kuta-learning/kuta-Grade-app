@@ -2,8 +2,13 @@ import urllib.request
 import urllib.error
 import json
 import time
+import sys
 
-BASE_URL = "https://kuta-learning.onrender.com/api"
+# Keep the health check usable from the default Windows console encoding.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+BASE_URL = "http://23.88.34.41/api"
 
 def check_server():
     print(f"🔍 Checking Kuta Learning Server at: {BASE_URL}")
@@ -23,12 +28,12 @@ def check_server():
         latency = (time.time() - start_time) * 1000
         # Express returns 404 for GET /api when no index route is defined, which proves the server is ALIVE!
         if e.code in (404, 200):
-            print(f"✅ Server is ONLINE (Express on Render is awake) — Latency: {latency:.0f} ms")
+            print(f"✅ Server is ONLINE (API responded) — Latency: {latency:.0f} ms")
         else:
             print(f"⚠️ Server returned HTTP {e.code} ({e.reason}) — Latency: {latency:.0f} ms")
     except urllib.error.URLError as e:
         print(f"❌ Server is UNREACHABLE: {e.reason}")
-        print("💡 Note: Render free-tier instances sleep after 15 mins of inactivity. It may take 30-50s to wake up.")
+        print("💡 Note: The server may be starting or temporarily unavailable; retry in 30 seconds.")
         return False
     except TimeoutError:
         print("❌ Request TIMED OUT (Server is likely waking up from sleep, retry in 30 seconds)")

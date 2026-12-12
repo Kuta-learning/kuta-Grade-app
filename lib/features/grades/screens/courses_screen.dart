@@ -17,7 +17,7 @@ import '../../profile/bloc/profile_bloc.dart';
 import '../../profile/models/profile_model.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/course_models.dart';
-import '../services/mock_courses_service.dart';
+import '../services/api_courses_service.dart';
 import '../widgets/grade_screen_shell.dart';
 
 /// Screen listing curriculum courses, progress, and practice quizzes for the
@@ -156,7 +156,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
         bloc.add(LoadCoursesForGrade(_studentGrade));
       }
     } catch (_) {
-      MockCoursesService().getCoursesForGrade(_studentGrade).then((list) {
+      ApiCoursesService().getCoursesForGrade(_studentGrade).then((list) {
         if (mounted) setState(() => _fallbackCourses = list);
       });
     }
