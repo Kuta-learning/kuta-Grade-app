@@ -22,7 +22,9 @@ import '../../features/grades/screens/subject_exams_screen.dart';
 import '../../features/grades/screens/bookmarks_screen.dart';
 import '../../features/grades/widgets/grade_screen_shell.dart';
 import '../../features/grades/widgets/intro_overlay/dashboard_intro_overlay.dart';
+import '../../features/profile/screens/edit_profile_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
+import '../../features/payments/screens/payments_screen.dart';
 import '../../features/grades/screens/high_school_notes_screen.dart';
 import '../../features/grades/screens/note_detail_screen.dart';
 import '../../features/grades/screens/lesson_detail_screen.dart';
@@ -176,6 +178,21 @@ class AppRouter {
             builder: (context, state) => const ProfileScreen(),
           ),
         ],
+      ),
+      // ── Profile Edit & Payments ────────────────────────────────
+      GoRoute(
+        path: RouteNames.editProfile,
+        name: 'editProfile',
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.payments,
+        name: 'payments',
+        builder: (context, state) {
+          final tabParam = state.uri.queryParameters['tab'];
+          final initialTab = int.tryParse(tabParam ?? '0') ?? 0;
+          return PaymentsScreen(initialTabIndex: initialTab);
+        },
       ),
       // ── DEV ONLY: Animation preview ────────────────────────────
       GoRoute(

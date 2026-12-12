@@ -29,8 +29,10 @@ class RouteNames {
   static const String nationalExamAttempt = '/national-exam-attempt';
   static const String nationalExamResult = '/national-exam-result';
 
-  // Profile and Bookmarks routes
+  // Profile, Payments, and Bookmarks routes
   static const String profile = '/profile';
+  static const String editProfile = '/profile/edit';
+  static const String payments = '/payments';
   static const String bookmarks = '/bookmarks';
 
   // Dev preview route
