@@ -232,4 +232,113 @@ class AppTypography {
   static const TextStyle heading2 = headlineLg;
   static const TextStyle body = bodyMd;
   static const TextStyle caption = labelSm;
+
+  // ==========================================
+  // 4. RESPONSIVE TYPE SCALE
+  // ==========================================
+
+  /// Shortest-side breakpoint below which a viewport is treated as a compact
+  /// phone (e.g. iPhone SE at 320–375 dp).
+  static const double compactShortestSide = 360.0;
+
+  /// Short viewports (e.g. iPhone SE's 667 dp height) also count as compact,
+  /// which keeps stacked content such as onboarding from overflowing.
+  static const double compactHeight = 700.0;
+
+  /// Shortest side at which a viewport is considered a tablet (iPad: 768 dp).
+  static const double tabletShortestSide = 600.0;
+
+  /// Whether the viewport is a compact phone.
+  ///
+  /// Tablets are never compact, even in landscape where their height may drop
+  /// below [compactHeight].
+  static bool isCompact(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    if (size.shortestSide >= tabletShortestSide) return false;
+    return size.shortestSide < compactShortestSide ||
+        size.height < compactHeight;
+  }
+
+  /// Whether the viewport is a tablet (shortest side >= [tabletShortestSide]).
+  static bool isTablet(BuildContext context) =>
+      MediaQuery.sizeOf(context).shortestSide >= tabletShortestSide;
+
+  /// The global multiplier applied to base type sizes for the current viewport.
+  ///
+  /// - Compact phones: `0.85`–`0.92` (gently smaller display/headline text).
+  /// - Standard phones (~390 dp wide): `1.0`.
+  /// - Tablets: `1.10`–`1.18`, clamped so type never grows cartoonishly large.
+  ///
+  /// Uses [MediaQuery.sizeOf] logical pixels, so DPI is handled by Flutter and
+  /// no manual `devicePixelRatio` math is required.
+  static double scaleFactor(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+
+    // Tablets: modest, clamped upscale.
+    if (size.shortestSide >= tabletShortestSide) {
+      final growth = ((size.shortestSide - tabletShortestSide) / 424.0)
+          .clamp(0.0, 1.0)
+          .toDouble();
+      return 1.10 + 0.08 * growth;
+    }
+
+    // Compact phones: 320 dp and below shrink slightly more than 340–359 dp.
+    if (size.shortestSide < 340.0) return 0.88;
+    if (size.shortestSide < compactShortestSide) return 0.92;
+    if (size.height < compactHeight) return 0.92;
+
+    // Standard phones (~390 dp wide) are the 1.0× baseline.
+    return 1.0;
+  }
+
+  /// Scales a raw font size for the current viewport.
+  ///
+  /// Compact phones shrink display/headline sizes more aggressively, while
+  /// body, input and label text keep a readable floor (13 dp). Microcopy below
+  /// 13 dp (captions/helper text) is left untouched so it stays legible.
+  ///
+  /// Accessibility text scaling is intentionally *not* folded in here: Flutter
+  /// applies [MediaQuery.textScalerOf] on top of this base size when painting
+  /// text, so users retain their preferred scaling.
+  static double scaledFontSize(BuildContext context, double fontSize) {
+    final factor = scaleFactor(context);
+
+    // Standard phones are 1.0×; tablets get the clamped upscale.
+    if (factor >= 1.0) return fontSize * factor;
+
+    if (fontSize >= 18.0) {
+      final scaled = fontSize * factor;
+      return scaled < 16.0 ? 16.0 : scaled;
+    }
+    if (fontSize >= 13.0) {
+      final scaled = fontSize * factor;
+      return scaled < 13.0 ? 13.0 : scaled;
+    }
+
+    // Microcopy is already small; keep its designed size on compact phones.
+    return fontSize;
+  }
+
+  /// Returns [style] with its [TextStyle.fontSize] adapted to the viewport.
+  ///
+  /// This works for every [TextStyle] — Design System tokens as well as custom
+  /// overrides such as `AppTypography.displayLg.copyWith(fontSize: 32)` —
+  /// because the scaling is applied to the final `fontSize`. Styles without an
+  /// explicit font size are returned unchanged.
+  static TextStyle responsive(BuildContext context, TextStyle style) {
+    final fontSize = style.fontSize;
+    if (fontSize == null) return style;
+    return style.copyWith(fontSize: scaledFontSize(context, fontSize));
+  }
+}
+
+/// Convenience extension so any [TextStyle] opts into the centralized
+/// responsive scale:
+///
+/// ```dart
+/// AppTypography.displayLg.copyWith(fontSize: 32).responsive(context)
+/// ```
+extension ResponsiveTypography on TextStyle {
+  TextStyle responsive(BuildContext context) =>
+      AppTypography.responsive(context, this);
 }

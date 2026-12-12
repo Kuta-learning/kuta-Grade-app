@@ -7,6 +7,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/grade_level.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/academic_selection/academic_selection_bloc.dart';
 import '../bloc/auth_bloc.dart';
@@ -128,17 +129,30 @@ class _GradeSelectionView extends StatelessWidget {
                 Expanded(
                   child: SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(
+                    padding: ResponsiveLayout.symmetric(
+                      context,
                       horizontal: AppSpacing.space6,
                       vertical: AppSpacing.space4,
                     ),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      switchInCurve: Curves.easeInOutCubic,
-                      switchOutCurve: Curves.easeInOutCubic,
-                      child: state.currentStep == 1
-                          ? _buildStep1GradeSelection(context, state)
-                          : _buildStep2StreamSelection(context, state),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          // Keep grade cards well-proportioned on tablets.
+                          maxWidth: ResponsiveLayout.contentMaxWidth(
+                            context,
+                            phone: double.infinity,
+                            tablet: 560.0,
+                          ),
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 300),
+                          switchInCurve: Curves.easeInOutCubic,
+                          switchOutCurve: Curves.easeInOutCubic,
+                          child: state.currentStep == 1
+                              ? _buildStep1GradeSelection(context, state)
+                              : _buildStep2StreamSelection(context, state),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -160,109 +174,167 @@ class _GradeSelectionView extends StatelessWidget {
     BuildContext context,
     AcademicSelectionState state,
   ) {
+    final badgeSize = ResponsiveLayout.size(context, 22.0, min: 20.0);
+    final backButtonSize = ResponsiveLayout.size(context, 32.0, min: 28.0);
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.space6,
-        AppSpacing.space4,
-        AppSpacing.space6,
-        AppSpacing.space2,
+      padding: ResponsiveLayout.only(
+        context,
+        left: AppSpacing.space6,
+        top: AppSpacing.space4,
+        right: AppSpacing.space6,
+        bottom: AppSpacing.space2,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: ResponsiveLayout.contentMaxWidth(
+              context,
+              phone: double.infinity,
+              tablet: 560.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Back Button (only shown on Step 2)
-              if (state.currentStep == 2) ...[
-                GestureDetector(
-                  onTap: () => _onBackPressed(context),
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceWhite,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.borderVariant),
+              Row(
+                children: [
+                  // Back Button (only shown on Step 2)
+                  if (state.currentStep == 2) ...[
+                    Padding(
+                      padding: ResponsiveLayout.only(context, right: 8.0),
+                      child: GestureDetector(
+                        onTap: () => _onBackPressed(context),
+                        behavior: HitTestBehavior.opaque,
+                        // The visual is 32 dp, but the tap target is kept at
+                        // the accessible 44 dp minimum.
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Center(
+                            child: Container(
+                              width: backButtonSize,
+                              height: backButtonSize,
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceWhite,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: AppColors.borderVariant,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.arrow_back_rounded,
+                                size: ResponsiveLayout.size(
+                                  context,
+                                  18.0,
+                                  min: 16.0,
+                                ),
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.arrow_back_rounded,
-                      size: 18,
-                      color: AppColors.textPrimary,
+                  ],
+
+                  // Numbered Step Badge
+                  Container(
+                    width: badgeSize,
+                    height: badgeSize,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.accentDark,
+                    ),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${state.currentStep}',
+                          style: AppTypography.labelMdSemiBold
+                              .copyWith(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              )
+                              .responsive(context),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  ResponsiveLayout.hGap(context, 8.0),
 
-              // Numbered Step Badge
-              Container(
-                width: 22,
-                height: 22,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.accentDark,
-                ),
-                child: Center(
-                  child: Text(
-                    '${state.currentStep}',
-                    style: AppTypography.labelMdSemiBold.copyWith(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                  // Step label on the left, progress percentage on the right.
+                  // Both stay flexible so large text scales ellipsize instead
+                  // of overflowing.
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            state.stepLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.captionBold
+                                .copyWith(
+                                  color: AppColors.accentDark,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                )
+                                .responsive(context),
+                          ),
+                        ),
+                        ResponsiveLayout.hGap(context, 8.0),
+                        Flexible(
+                          child: Text(
+                            state.progressPercentText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: AppTypography.bodyMd
+                                .copyWith(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                )
+                                .responsive(context),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Step text e.g. "STEP 1 OF 2" or "STEP 1 OF 1"
-              Text(
-                state.stepLabel,
-                style: AppTypography.captionBold.copyWith(
-                  color: AppColors.accentDark,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                ),
+                ],
               ),
 
-              const Spacer(),
+              ResponsiveLayout.vGap(context, 10),
 
-              // Right progress percentage e.g. "50% completed" or "100% completed"
-              Text(
-                state.progressPercentText,
-                style: AppTypography.bodyMd.copyWith(
-                  color: AppColors.textSecondary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
+              // Linear Progress Track
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4.0),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(
+                    begin: 0.0,
+                    end: state.progressPercentage,
+                  ),
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeInOutCubic,
+                  builder: (context, value, _) {
+                    return LinearProgressIndicator(
+                      value: value,
+                      minHeight: ResponsiveLayout.size(context, 6.0, min: 5.0),
+                      backgroundColor: AppColors.borderVariant,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppColors.orange500,
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
           ),
-
-          const SizedBox(height: 10),
-
-          // Linear Progress Track
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4.0),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0.0, end: state.progressPercentage),
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeInOutCubic,
-              builder: (context, value, _) {
-                return LinearProgressIndicator(
-                  value: value,
-                  minHeight: 6.0,
-                  backgroundColor: AppColors.borderVariant,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.orange500,
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -300,41 +372,45 @@ class _GradeSelectionView extends StatelessWidget {
       key: const ValueKey('step_1'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
+        ResponsiveLayout.vGap(context, 16),
 
         // Title
         Text(
           'Which grade are you in?',
           textAlign: TextAlign.center,
-          style: AppTypography.displayLg.copyWith(
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-            letterSpacing: -0.5,
-          ),
+          style: AppTypography.displayLg
+              .copyWith(
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.5,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 8),
+        ResponsiveLayout.vGap(context, 8),
 
         // Subtitle
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          padding: ResponsiveLayout.symmetric(context, horizontal: 16.0),
           child: Text(
             'Select your current level to personalize your learning path.',
             textAlign: TextAlign.center,
-            style: AppTypography.bodyLg.copyWith(
-              color: AppColors.authBrown.withValues(alpha: 0.8),
-              height: 1.4,
-            ),
+            style: AppTypography.bodyLg
+                .copyWith(
+                  color: AppColors.authBrown.withValues(alpha: 0.8),
+                  height: 1.4,
+                )
+                .responsive(context),
           ),
         ),
 
-        const SizedBox(height: 32),
+        ResponsiveLayout.vGap(context, 32),
 
         // Grade Option Cards
         ...grades.map((data) {
           final isSelected = state.selectedGrade == data.grade;
 
           return Padding(
-            padding: const EdgeInsets.only(bottom: 14.0),
+            padding: ResponsiveLayout.only(context, bottom: 14.0),
             child: _buildGradeCard(
               context: context,
               data: data,
@@ -357,6 +433,9 @@ class _GradeSelectionView extends StatelessWidget {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final iconBoxSize = ResponsiveLayout.size(context, 48.0, min: 42.0);
+    final radioSize = ResponsiveLayout.size(context, 24.0, min: 22.0);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -365,7 +444,11 @@ class _GradeSelectionView extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeInOut,
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+          padding: ResponsiveLayout.symmetric(
+            context,
+            horizontal: 16.0,
+            vertical: 16.0,
+          ),
           decoration: BoxDecoration(
             color: AppColors.surfaceWhite,
             borderRadius: BorderRadius.circular(16.0),
@@ -387,8 +470,8 @@ class _GradeSelectionView extends StatelessWidget {
             children: [
               // Grade Leading Icon
               Container(
-                width: 48,
-                height: 48,
+                width: iconBoxSize,
+                height: iconBoxSize,
                 decoration: BoxDecoration(
                   color: isSelected ? AppColors.orange500 : data.iconBgColor,
                   borderRadius: BorderRadius.circular(12.0),
@@ -396,28 +479,31 @@ class _GradeSelectionView extends StatelessWidget {
                 child: Icon(
                   data.icon,
                   color: isSelected ? Colors.white : data.iconColor,
-                  size: 24,
+                  size: ResponsiveLayout.size(context, 24.0, min: 20.0),
                 ),
               ),
-              const SizedBox(width: 16),
+              ResponsiveLayout.hGap(context, 16.0),
 
-              // Title
-              Text(
-                data.title,
-                style: AppTypography.headlineLg.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                  fontSize: 18,
+              // Title — flexible so large text scales wrap instead of
+              // pushing the radio indicator out of the card.
+              Expanded(
+                child: Text(
+                  data.title,
+                  style: AppTypography.headlineLg
+                      .copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                        fontSize: 18,
+                      )
+                      .responsive(context),
                 ),
               ),
-
-              const Spacer(),
 
               // Radio / Check Circle
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                width: 24,
-                height: 24,
+                width: radioSize,
+                height: radioSize,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isSelected ? AppColors.accentDark : Colors.transparent,
@@ -429,10 +515,14 @@ class _GradeSelectionView extends StatelessWidget {
                   ),
                 ),
                 child: isSelected
-                    ? const Icon(
+                    ? Icon(
                         Icons.check_rounded,
                         color: Colors.white,
-                        size: 16,
+                        size: ResponsiveLayout.size(
+                          context,
+                          16.0,
+                          min: 14.0,
+                        ),
                       )
                     : null,
               ),
@@ -452,28 +542,32 @@ class _GradeSelectionView extends StatelessWidget {
       key: const ValueKey('step_2'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
+        ResponsiveLayout.vGap(context, 16),
 
         // Title
         Text(
           'Select your stream',
           textAlign: TextAlign.center,
-          style: AppTypography.displayLg.copyWith(
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
-            letterSpacing: -0.5,
-          ),
+          style: AppTypography.displayLg
+              .copyWith(
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.5,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 6),
+        ResponsiveLayout.vGap(context, 6),
 
         // Subtitle
         Text(
           'Grade 12 academic track',
           textAlign: TextAlign.center,
-          style: AppTypography.bodyLg.copyWith(color: AppColors.textSecondary),
+          style: AppTypography.bodyLg
+              .copyWith(color: AppColors.textSecondary)
+              .responsive(context),
         ),
 
-        const SizedBox(height: 28),
+        ResponsiveLayout.vGap(context, 28),
 
         // Natural Science Card
         _buildStreamCard(
@@ -490,7 +584,7 @@ class _GradeSelectionView extends StatelessWidget {
           },
         ),
 
-        const SizedBox(height: 16),
+        ResponsiveLayout.vGap(context, 16),
 
         // Social Science Card
         _buildStreamCard(
@@ -519,6 +613,9 @@ class _GradeSelectionView extends StatelessWidget {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
+    final iconAvatarSize = ResponsiveLayout.size(context, 44.0, min: 38.0);
+    final radioSize = ResponsiveLayout.size(context, 24.0, min: 22.0);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -527,7 +624,7 @@ class _GradeSelectionView extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeInOut,
-          padding: const EdgeInsets.all(18.0),
+          padding: ResponsiveLayout.all(context, 18.0),
           decoration: BoxDecoration(
             color: AppColors.surfaceWhite,
             borderRadius: BorderRadius.circular(18.0),
@@ -554,8 +651,8 @@ class _GradeSelectionView extends StatelessWidget {
                 children: [
                   // Icon Avatar
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: iconAvatarSize,
+                    height: iconAvatarSize,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: isSelected ? AppColors.orange500 : iconBgColor,
@@ -563,10 +660,10 @@ class _GradeSelectionView extends StatelessWidget {
                     child: Icon(
                       icon,
                       color: isSelected ? Colors.white : iconColor,
-                      size: 22,
+                      size: ResponsiveLayout.size(context, 22.0, min: 19.0),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  ResponsiveLayout.hGap(context, 14.0),
 
                   // Title & Career Subtitle
                   Expanded(
@@ -575,32 +672,36 @@ class _GradeSelectionView extends StatelessWidget {
                       children: [
                         Text(
                           stream.displayName,
-                          style: AppTypography.headlineLg.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                            fontSize: 17.5,
-                          ),
+                          style: AppTypography.headlineLg
+                              .copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                                fontSize: 17.5,
+                              )
+                              .responsive(context),
                         ),
-                        const SizedBox(height: 3),
+                        ResponsiveLayout.vGap(context, 3),
                         Text(
                           stream.description,
-                          style: AppTypography.bodyMd.copyWith(
-                            color: AppColors.textSecondary,
-                            fontSize: 12.5,
-                            height: 1.35,
-                          ),
+                          style: AppTypography.bodyMd
+                              .copyWith(
+                                color: AppColors.textSecondary,
+                                fontSize: 12.5,
+                                height: 1.35,
+                              )
+                              .responsive(context),
                         ),
                       ],
                     ),
                   ),
 
-                  const SizedBox(width: 8),
+                  ResponsiveLayout.hGap(context, 8.0),
 
                   // Radio Check Indicator
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 24,
-                    height: 24,
+                    width: radioSize,
+                    height: radioSize,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: isSelected
@@ -614,25 +715,30 @@ class _GradeSelectionView extends StatelessWidget {
                       ),
                     ),
                     child: isSelected
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             color: Colors.white,
-                            size: 16,
+                            size: ResponsiveLayout.size(
+                              context,
+                              16.0,
+                              min: 14.0,
+                            ),
                           )
                         : null,
                   ),
                 ],
               ),
 
-              const SizedBox(height: 14),
+              ResponsiveLayout.vGap(context, 14),
 
               // Subject Pills
               Wrap(
-                spacing: 6.0,
-                runSpacing: 6.0,
+                spacing: ResponsiveLayout.size(context, 6.0),
+                runSpacing: ResponsiveLayout.size(context, 6.0),
                 children: stream.subjects.map((subject) {
                   return Container(
-                    padding: const EdgeInsets.symmetric(
+                    padding: ResponsiveLayout.symmetric(
+                      context,
                       horizontal: 10.0,
                       vertical: 5.0,
                     ),
@@ -642,11 +748,13 @@ class _GradeSelectionView extends StatelessWidget {
                     ),
                     child: Text(
                       subject,
-                      style: AppTypography.labelSm.copyWith(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFF334155),
-                      ),
+                      style: AppTypography.labelSm
+                          .copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: const Color(0xFF334155),
+                          )
+                          .responsive(context),
                     ),
                   );
                 }).toList(),
@@ -665,68 +773,94 @@ class _GradeSelectionView extends StatelessWidget {
     bool isSubmitting,
   ) {
     final canProceed = state.canProceed && !isSubmitting;
+    final buttonHeight = ResponsiveLayout.size(context, 54.0, min: 50.0);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.space6,
-        AppSpacing.space2,
-        AppSpacing.space6,
-        AppSpacing.space6,
+      padding: ResponsiveLayout.only(
+        context,
+        left: AppSpacing.space6,
+        top: AppSpacing.space2,
+        right: AppSpacing.space6,
+        bottom: AppSpacing.space6,
       ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 54.0,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: canProceed ? AppColors.orange500 : AppColors.borderVariant,
-            borderRadius: BorderRadius.circular(9999),
-            boxShadow: canProceed
-                ? [
-                    BoxShadow(
-                      color: AppColors.orange500.withValues(alpha: 0.35),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
-          ),
-          child: ElevatedButton(
-            onPressed: canProceed ? () => _onCtaPressed(context, state) : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(9999),
-              ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: ResponsiveLayout.contentMaxWidth(
+              context,
+              phone: double.infinity,
+              tablet: 560.0,
             ),
-            child: isSubmitting
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        state.ctaLabel,
-                        style: AppTypography.headlineLg.copyWith(
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            height: buttonHeight,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color:
+                    canProceed ? AppColors.orange500 : AppColors.borderVariant,
+                borderRadius: BorderRadius.circular(9999),
+                boxShadow: canProceed
+                    ? [
+                        BoxShadow(
+                          color: AppColors.orange500.withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: ElevatedButton(
+                onPressed: canProceed
+                    ? () => _onCtaPressed(context, state)
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9999),
+                  ),
+                ),
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
                           color: Colors.white,
-                          fontSize: 16.5,
-                          letterSpacing: 0.2,
+                        ),
+                      )
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              state.ctaLabel,
+                              style: AppTypography.headlineLg
+                                  .copyWith(
+                                    color: Colors.white,
+                                    fontSize: 16.5,
+                                    letterSpacing: 0.2,
+                                  )
+                                  .responsive(context),
+                            ),
+                            ResponsiveLayout.hGap(context, 8.0),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              color: Colors.white,
+                              size: ResponsiveLayout.size(
+                                context,
+                                20.0,
+                                min: 18.0,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8.0),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        color: Colors.white,
-                        size: 20.0,
-                      ),
-                    ],
-                  ),
+              ),
+            ),
           ),
         ),
       ),

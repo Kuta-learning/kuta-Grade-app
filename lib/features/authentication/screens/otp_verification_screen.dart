@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
 import '../services/auth_service.dart';
@@ -209,6 +212,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final formattedTime = '00:${_secondsRemaining.toString().padLeft(2, '0')}';
+    final badgeSize = ResponsiveLayout.size(context, 80.0, min: 64.0);
 
     return Scaffold(
       backgroundColor: AppColors.surfaceApp,
@@ -217,275 +221,359 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         children: [
           const AnimatedAuthBackground(),
           SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20.0,
-                vertical: 24.0,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 16),
+            child: Center(
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: ResponsiveLayout.symmetric(
+                  context,
+                  horizontal: 20.0,
+                  vertical: 24.0,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    // Keep the form proportional on tablet viewports.
+                    maxWidth: ResponsiveLayout.contentMaxWidth(
+                      context,
+                      phone: 380.0,
+                      tablet: 460.0,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ResponsiveLayout.vGap(context, 16),
 
-                    // ==========================================
-                    // 1. TOP BADGE SQUIRCLE
-                    // ==========================================
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFDEEE3), // Soft terracotta tint
-                        borderRadius: BorderRadius.circular(28.0),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.mark_email_read_outlined,
-                          size: 40,
-                          color: Color(0xFF9D4300), // Deep terracotta
+                      // ==========================================
+                      // 1. TOP BADGE SQUIRCLE
+                      // ==========================================
+                      Container(
+                        width: badgeSize,
+                        height: badgeSize,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFDEEE3), // Soft terracotta tint
+                          borderRadius: BorderRadius.circular(
+                            ResponsiveLayout.size(context, 28.0, min: 22.0),
+                          ),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            Icons.mark_email_read_outlined,
+                            size: ResponsiveLayout.size(
+                              context,
+                              40.0,
+                              min: 30.0,
+                            ),
+                            color: const Color(0xFF9D4300), // Deep terracotta
+                          ),
                         ),
                       ),
-                    ),
 
-                    const SizedBox(height: 24),
+                      ResponsiveLayout.vGap(context, 24),
 
-                    // ==========================================
-                    // 2. TITLE & SUBTITLE
-                    // ==========================================
-                    Text(
-                      'Enter Verification Code',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.headlineLg.copyWith(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.headlineDark,
-                        letterSpacing: -0.4,
+                      // ==========================================
+                      // 2. TITLE & SUBTITLE
+                      // ==========================================
+                      Text(
+                        'Enter Verification Code',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.headlineLg
+                            .copyWith(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.headlineDark,
+                              letterSpacing: -0.4,
+                            )
+                            .responsive(context),
                       ),
-                    ),
 
-                    const SizedBox(height: 10),
+                      ResponsiveLayout.vGap(context, 10),
 
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 320),
-                      child: Text.rich(
-                        TextSpan(
-                          style: AppTypography.bodyLg.copyWith(
-                            color: AppColors.authBrown,
-                            fontSize: 14.5,
-                            height: 1.45,
-                          ),
-                          children: [
-                            const TextSpan(
-                              text:
-                                  "We've sent a 6-digit verification code to\n",
-                            ),
-                            TextSpan(
-                              text: widget.email.isNotEmpty
-                                  ? widget.email
-                                  : 'your email address',
-                              style: AppTypography.bodyLg.copyWith(
-                                fontSize: 14.5,
-                                height: 1.45,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF2563EB),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: ResponsiveLayout.isTablet(context)
+                              ? 380.0
+                              : 320.0,
+                        ),
+                        child: Text.rich(
+                          TextSpan(
+                            style: AppTypography.bodyLg
+                                .copyWith(
+                                  color: AppColors.authBrown,
+                                  fontSize: 14.5,
+                                  height: 1.45,
+                                )
+                                .responsive(context),
+                            children: [
+                              const TextSpan(
+                                text:
+                                    "We've sent a 6-digit verification code to\n",
                               ),
-                            ),
-                            const TextSpan(
-                              text: '. Enter it below to continue.',
+                              TextSpan(
+                                text: widget.email.isNotEmpty
+                                    ? widget.email
+                                    : 'your email address',
+                                style: AppTypography.bodyLg
+                                    .copyWith(
+                                      fontSize: 14.5,
+                                      height: 1.45,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF2563EB),
+                                    )
+                                    .responsive(context),
+                              ),
+                              const TextSpan(
+                                text: '. Enter it below to continue.',
+                              ),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+
+                      ResponsiveLayout.vGap(context, 28),
+
+                      // ==========================================
+                      // 3. WHITE FORM CARD WITH OTP BOXES
+                      // ==========================================
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceWhite,
+                          borderRadius: BorderRadius.circular(
+                            ResponsiveLayout.size(context, 24.0),
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color.fromRGBO(0, 0, 0, 0.05),
+                              blurRadius: 20,
+                              offset: Offset(0, 8),
                             ),
                           ],
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-
-                    const SizedBox(height: 28),
-
-                    // ==========================================
-                    // 3. WHITE FORM CARD WITH OTP BOXES
-                    // ==========================================
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceWhite,
-                        borderRadius: BorderRadius.circular(24.0),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color.fromRGBO(0, 0, 0, 0.05),
-                            blurRadius: 20,
-                            offset: Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 28.0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Label: Verification Code
-                          Center(
-                            child: Text(
-                              '6-DIGIT CODE',
-                              style: AppTypography.captionSm.copyWith(
-                                color: AppColors.authBrown.withValues(
-                                  alpha: 0.7,
-                                ),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.2,
-                                fontSize: 11.5,
+                        padding: ResponsiveLayout.symmetric(
+                          context,
+                          horizontal: 16.0,
+                          vertical: 28.0,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Label: Verification Code
+                            Center(
+                              child: Text(
+                                '6-DIGIT CODE',
+                                style: AppTypography.captionSm
+                                    .copyWith(
+                                      color: AppColors.authBrown.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.2,
+                                      fontSize: 11.5,
+                                    )
+                                    .responsive(context),
                               ),
                             ),
-                          ),
 
-                          const SizedBox(height: 16),
+                            ResponsiveLayout.vGap(context, 16),
 
-                          // 6 Digit Input Boxes
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: List.generate(_otpLength, (index) {
-                              return _buildOtpDigitBox(index);
-                            }),
-                          ),
+                            // 6 Digit Input Boxes
+                            _buildOtpBoxes(),
 
-                          const SizedBox(height: 24),
+                            ResponsiveLayout.vGap(context, 24),
 
-                          // Resend Code Section
-                          Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: _secondsRemaining > 0
-                                  ? Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.access_time_rounded,
-                                          size: 15,
-                                          color: AppColors.authBrown,
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          "Didn't get code? Resend in $formattedTime",
-                                          style: AppTypography.captionSm
-                                              .copyWith(
-                                                color: AppColors.authBrown,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                        ),
-                                      ],
-                                    )
-                                  : Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          "Didn't receive code? ",
-                                          style: AppTypography.captionSm
-                                              .copyWith(
-                                                color: AppColors.authBrown,
-                                                fontSize: 13,
-                                              ),
-                                        ),
-                                        GestureDetector(
-                                          onTap: _isResending
-                                              ? null
-                                              : _handleResend,
-                                          child: _isResending
-                                              ? const SizedBox(
-                                                  width: 14,
-                                                  height: 14,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                        color: Color(
-                                                          0xFF2563EB,
-                                                        ),
-                                                      ),
+                            // Resend Code Section
+                            Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: _secondsRemaining > 0
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.access_time_rounded,
+                                            size: ResponsiveLayout.size(
+                                              context,
+                                              15.0,
+                                              min: 14.0,
+                                            ),
+                                            color: AppColors.authBrown,
+                                          ),
+                                          ResponsiveLayout.hGap(context, 5.0),
+                                          Text(
+                                            "Didn't get code? Resend in $formattedTime",
+                                            style: AppTypography.captionSm
+                                                .copyWith(
+                                                  color: AppColors.authBrown,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w500,
                                                 )
-                                              : Text(
-                                                  'Resend Code',
-                                                  style: AppTypography
-                                                      .labelMdSemiBold
-                                                      .copyWith(
-                                                        color: const Color(
-                                                          0xFF2563EB,
+                                                .responsive(context),
+                                          ),
+                                        ],
+                                      )
+                                    : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            "Didn't receive code? ",
+                                            style: AppTypography.captionSm
+                                                .copyWith(
+                                                  color: AppColors.authBrown,
+                                                  fontSize: 13,
+                                                )
+                                                .responsive(context),
+                                          ),
+                                          GestureDetector(
+                                            onTap: _isResending
+                                                ? null
+                                                : _handleResend,
+                                            child: _isResending
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: Color(
+                                                            0xFF2563EB,
+                                                          ),
                                                         ),
-                                                        fontSize: 13.5,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
-                                                ),
-                                        ),
-                                      ],
-                                    ),
+                                                  )
+                                                : Text(
+                                                    'Resend Code',
+                                                    style: AppTypography
+                                                        .labelMdSemiBold
+                                                        .copyWith(
+                                                          color: const Color(
+                                                            0xFF2563EB,
+                                                          ),
+                                                          fontSize: 13.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        )
+                                                        .responsive(context),
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
+                              ),
+                            ),
+
+                            ResponsiveLayout.vGap(context, 24),
+
+                            // CTA: Verify Button
+                            _buildVerifyButton(),
+                          ],
+                        ),
+                      ),
+
+                      ResponsiveLayout.vGap(context, 20),
+
+                      // ==========================================
+                      // 4. BACK TO LOGIN LINK
+                      // ==========================================
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _handleBackToLogin,
+                        child: Padding(
+                          padding: ResponsiveLayout.symmetric(
+                            context,
+                            vertical: 10.0,
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.arrow_back_rounded,
+                                  size: ResponsiveLayout.size(
+                                    context,
+                                    18.0,
+                                    min: 16.0,
+                                  ),
+                                  color: const Color(0xFF2563EB),
+                                ),
+                                ResponsiveLayout.hGap(context, 6.0),
+                                Text(
+                                  'Back to Login',
+                                  style: AppTypography.labelMdSemiBold
+                                      .copyWith(
+                                        color: const Color(0xFF2563EB),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      )
+                                      .responsive(context),
+                                ),
+                              ],
                             ),
                           ),
-
-                          const SizedBox(height: 24),
-
-                          // CTA: Verify Button
-                          _buildVerifyButton(),
-                        ],
+                        ),
                       ),
-                    ),
 
-                    const SizedBox(height: 28),
+                      ResponsiveLayout.vGap(context, 32),
 
-                    // ==========================================
-                    // 4. BACK TO LOGIN LINK
-                    // ==========================================
-                    GestureDetector(
-                      onTap: _handleBackToLogin,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.arrow_back_rounded,
-                            size: 18,
-                            color: Color(0xFF2563EB),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Back to Login',
-                            style: AppTypography.labelMdSemiBold.copyWith(
-                              color: const Color(0xFF2563EB),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                      // ==========================================
+                      // 5. FOOTER COPYRIGHT
+                      // ==========================================
+                      Text(
+                        '© 2024 Kuta Learning. All rights reserved.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.captionSm
+                            .copyWith(
+                              color:
+                                  AppColors.textSecondary.withValues(alpha: 0.7),
+                              fontSize: 12,
+                            )
+                            .responsive(context),
                       ),
-                    ),
 
-                    const SizedBox(height: 48),
-
-                    // ==========================================
-                    // 5. FOOTER COPYRIGHT
-                    // ==========================================
-                    Text(
-                      '© 2024 Kuta Learning. All rights reserved.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.captionSm.copyWith(
-                        color: AppColors.textSecondary.withValues(alpha: 0.7),
-                        fontSize: 12,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-                  ],
+                      ResponsiveLayout.vGap(context, 8),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
+
+  /// Builds the six OTP boxes so they always fit the available card width.
+  ///
+  /// The row measures itself with [LayoutBuilder], distributes the available
+  /// width across the digits (with a capped box width on tablets) and keeps the
+  /// input height at a tappable size.
+  Widget _buildOtpBoxes() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final gap = ResponsiveLayout.size(context, 6.0, min: 4.0);
+        final maxRowWidth = math.min(constraints.maxWidth, 360.0);
+        final boxHeight = ResponsiveLayout.size(context, 54.0, min: 46.0);
+        final boxWidth = ((maxRowWidth - gap * (_otpLength - 1)) / _otpLength)
+            .clamp(32.0, 52.0)
+            .toDouble();
+        final rowWidth = boxWidth * _otpLength + gap * (_otpLength - 1);
+
+        return Center(
+          child: SizedBox(
+            width: rowWidth,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(_otpLength, (index) {
+                return SizedBox(
+                  width: boxWidth,
+                  height: boxHeight,
+                  child: _buildOtpDigitBox(index),
+                );
+              }),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildOtpDigitBox(int index) {
@@ -493,70 +581,71 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     final focusNode = _focusNodes[index];
     final isFilled = controller.text.isNotEmpty;
 
-    return SizedBox(
-      width: 44,
-      height: 54,
-      child: KeyboardListener(
-        focusNode: FocusNode(), // auxiliary node for key interception
-        onKeyEvent: (event) {
-          if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.backspace) {
-            if (controller.text.isEmpty && index > 0) {
-              _controllers[index - 1].clear();
-              _focusNodes[index - 1].requestFocus();
-              setState(() {});
-            }
+    return KeyboardListener(
+      focusNode: FocusNode(), // auxiliary node for key interception
+      onKeyEvent: (event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.backspace) {
+          if (controller.text.isEmpty && index > 0) {
+            _controllers[index - 1].clear();
+            _focusNodes[index - 1].requestFocus();
+            setState(() {});
           }
-        },
-        child: TextFormField(
-          controller: controller,
-          focusNode: focusNode,
-          keyboardType: TextInputType.number,
-          textAlign: TextAlign.center,
-          maxLength: 1,
-          style: AppTypography.headlineMd.copyWith(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            color: AppColors.headlineDark,
+        }
+      },
+      child: TextFormField(
+        controller: controller,
+        focusNode: focusNode,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        maxLength: 1,
+        style: AppTypography.headlineMd
+            .copyWith(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: AppColors.headlineDark,
+            )
+            .responsive(context),
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(
+          counterText: '',
+          filled: true,
+          fillColor: isFilled
+              ? const Color(0xFFFDEEE3).withValues(alpha: 0.35)
+              : AppColors.inputFill,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(
+              color: AppColors.borderVariant,
+              width: 1.2,
+            ),
           ),
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            counterText: '',
-            filled: true,
-            fillColor: isFilled
-                ? const Color(0xFFFDEEE3).withValues(alpha: 0.35)
-                : AppColors.inputFill,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.borderVariant,
-                width: 1.2,
-              ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(
+              color: isFilled ? AppColors.orange500 : AppColors.borderVariant,
+              width: isFilled ? 1.5 : 1.2,
             ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(
-                color: isFilled ? AppColors.orange500 : AppColors.borderVariant,
-                width: isFilled ? 1.5 : 1.2,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.orange500,
-                width: 2.0,
-              ),
-            ),
-            contentPadding: const EdgeInsets.symmetric(vertical: 12),
           ),
-          onChanged: (val) => _onDigitChanged(index, val),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(
+              color: AppColors.orange500,
+              width: 2.0,
+            ),
+          ),
+          contentPadding: EdgeInsets.symmetric(
+            vertical: ResponsiveLayout.size(context, 12.0, min: 10.0),
+          ),
         ),
+        onChanged: (val) => _onDigitChanged(index, val),
       ),
     );
   }
 
   Widget _buildVerifyButton() {
     final isComplete = _currentOtp.length == _otpLength;
+    final buttonHeight = ResponsiveLayout.size(context, 50.0, min: 48.0);
 
     return Material(
       color: Colors.transparent,
@@ -564,7 +653,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         onTap: (_isLoading || !isComplete) ? null : _handleVerify,
         borderRadius: BorderRadius.circular(9999),
         child: Ink(
-          height: 50,
+          height: buttonHeight,
           decoration: BoxDecoration(
             color: (_isLoading || !isComplete)
                 ? AppColors.orange500.withValues(alpha: 0.5)
@@ -590,24 +679,33 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       color: AppColors.surfaceWhite,
                     ),
                   )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Verify Code',
-                        style: AppTypography.labelMd.copyWith(
-                          color: AppColors.surfaceWhite,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w600,
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Verify Code',
+                          style: AppTypography.labelMd
+                              .copyWith(
+                                color: AppColors.surfaceWhite,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                              )
+                              .responsive(context),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.check_circle_outline,
-                        size: 19,
-                        color: AppColors.surfaceWhite,
-                      ),
-                    ],
+                        ResponsiveLayout.hGap(context, 8.0),
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: ResponsiveLayout.size(
+                            context,
+                            19.0,
+                            min: 17.0,
+                          ),
+                          color: AppColors.surfaceWhite,
+                        ),
+                      ],
+                    ),
                   ),
           ),
         ),

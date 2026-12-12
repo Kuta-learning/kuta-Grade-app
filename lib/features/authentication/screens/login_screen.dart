@@ -8,6 +8,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
 import '../widgets/animated_auth_background.dart';
@@ -96,201 +97,252 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 const AnimatedAuthBackground(),
                 SafeArea(
-                child: Center(
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20.0,
-                      vertical: 24.0,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 360),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // ==========================================
-                          // MAIN WHITE CARD
-                          // ==========================================
-                          Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceWhite,
-                              borderRadius: BorderRadius.circular(24.0),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color.fromRGBO(0, 0, 0, 0.05),
-                                  blurRadius: 20,
-                                  offset: Offset(0, 8),
+                  child: Center(
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      padding: ResponsiveLayout.symmetric(
+                        context,
+                        horizontal: 20.0,
+                        vertical: 24.0,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          // Forms stay comfortably narrow on tablets instead of
+                          // stretching across the full viewport.
+                          maxWidth: ResponsiveLayout.contentMaxWidth(
+                            context,
+                            phone: 360.0,
+                            tablet: 460.0,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // ==========================================
+                            // MAIN WHITE CARD
+                            // ==========================================
+                            Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceWhite,
+                                borderRadius: BorderRadius.circular(
+                                  ResponsiveLayout.size(context, 24.0),
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color.fromRGBO(0, 0, 0, 0.05),
+                                    blurRadius: 20,
+                                    offset: Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              padding: ResponsiveLayout.symmetric(
+                                context,
+                                horizontal: 24.0,
+                                vertical: 32.0,
+                              ),
+                              child: Form(
+                                key: _formKey,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // --- Header Section ---
+                                    Text(
+                                      'Welcome Back',
+                                      textAlign: TextAlign.center,
+                                      style: AppTypography.headlineLg
+                                          .copyWith(
+                                            fontSize: 23,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.headlineDark,
+                                          )
+                                          .responsive(context),
+                                    ),
+                                    ResponsiveLayout.vGap(context, 6),
+                                    Text(
+                                      'Continue your journey to mastery',
+                                      textAlign: TextAlign.center,
+                                      style: AppTypography.bodyLg
+                                          .copyWith(
+                                            color: AppColors.authBrown,
+                                            fontSize: 14.5,
+                                          )
+                                          .responsive(context),
+                                    ),
+
+                                    ResponsiveLayout.vGap(context, 28),
+
+                                    // --- Email Field ---
+                                    _buildLabel('Email Address'),
+                                    ResponsiveLayout.vGap(context, 8),
+                                    _buildEmailInput(),
+
+                                    ResponsiveLayout.vGap(context, 18),
+
+                                    // --- Password Field ---
+                                    _buildLabel('Password'),
+                                    ResponsiveLayout.vGap(context, 8),
+                                    _buildPasswordInput(),
+
+                                    ResponsiveLayout.vGap(context, 6),
+                                    // Helper text below password
+                                    Padding(
+                                      padding: ResponsiveLayout.symmetric(
+                                        context,
+                                        horizontal: 2.0,
+                                      ),
+                                      child: Text(
+                                        'Minimum 8 characters with a mix of letters and numbers.',
+                                        style: AppTypography.captionSm
+                                            .copyWith(
+                                              color: AppColors.authBrown
+                                                  .withValues(alpha: 0.8),
+                                              fontSize: 11,
+                                            )
+                                            .responsive(context),
+                                      ),
+                                    ),
+
+                                    ResponsiveLayout.vGap(context, 14),
+
+                                    // --- Forgot Password Link ---
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: GestureDetector(
+                                        onTap: _handleForgotPassword,
+                                        child: Text(
+                                          'Forgot Password?',
+                                          style: AppTypography.labelMdSemiBold
+                                              .copyWith(
+                                                color: const Color(0xFF2563EB),
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                              )
+                                              .responsive(context),
+                                        ),
+                                      ),
+                                    ),
+
+                                    ResponsiveLayout.vGap(context, 20),
+
+                                    // --- Login Button ---
+                                    _buildLoginButton(isLoading: isLoading),
+
+                                    ResponsiveLayout.vGap(context, 24),
+
+                                    // --- Divider Row: "or continue with" ---
+                                    LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        // Cap the label width so huge text
+                                        // scales cannot squeeze the dividers
+                                        // into an overflow.
+                                        final labelMaxWidth =
+                                            constraints.maxWidth * 0.55;
+                                        return Row(
+                                          children: [
+                                            const Expanded(
+                                              child: Divider(
+                                                color: AppColors.borderVariant,
+                                                height: 1,
+                                                thickness: 1,
+                                              ),
+                                            ),
+                                            ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                maxWidth: labelMaxWidth,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    ResponsiveLayout.symmetric(
+                                                  context,
+                                                  horizontal: 14.0,
+                                                ),
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    'or continue with',
+                                                    style: AppTypography
+                                                        .labelMdMedium
+                                                        .copyWith(
+                                                          color: AppColors
+                                                              .authBrown
+                                                              .withValues(
+                                                                alpha: 0.75,
+                                                              ),
+                                                          fontSize: 12,
+                                                        )
+                                                        .responsive(context),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const Expanded(
+                                              child: Divider(
+                                                color: AppColors.borderVariant,
+                                                height: 1,
+                                                thickness: 1,
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+
+                                    ResponsiveLayout.vGap(context, 20),
+
+                                    // --- Sign in with Google Button ---
+                                    _buildGoogleSignInButton(
+                                      isLoading: isLoading,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            ResponsiveLayout.vGap(context, 32),
+
+                            // ==========================================
+                            // FOOTER: Don't have an account? Sign up for free
+                            // ==========================================
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  "Don't have an account? ",
+                                  style: AppTypography.bodyMd
+                                      .copyWith(
+                                        color: AppColors.authBrown,
+                                        fontSize: 14,
+                                      )
+                                      .responsive(context),
+                                ),
+                                GestureDetector(
+                                  onTap: () =>
+                                      context.push(RouteNames.register),
+                                  child: Text(
+                                    'Sign up for free',
+                                    style: AppTypography.labelMdSemiBold
+                                        .copyWith(
+                                          color: const Color(0xFF2563EB),
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        )
+                                        .responsive(context),
+                                  ),
                                 ),
                               ],
                             ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24.0,
-                              vertical: 32.0,
-                            ),
-                            child: Form(
-                              key: _formKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // --- Header Section ---
-                                  Text(
-                                    'Welcome Back',
-                                    textAlign: TextAlign.center,
-                                    style: AppTypography.headlineLg.copyWith(
-                                      fontSize: 23,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.headlineDark,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Continue your journey to mastery',
-                                    textAlign: TextAlign.center,
-                                    style: AppTypography.bodyLg.copyWith(
-                                      color: AppColors.authBrown,
-                                      fontSize: 14.5,
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 28),
-
-                                  // --- Email Field ---
-                                  _buildLabel('Email Address'),
-                                  const SizedBox(height: 8),
-                                  _buildEmailInput(),
-
-                                  const SizedBox(height: 18),
-
-                                  // --- Password Field ---
-                                  _buildLabel('Password'),
-                                  const SizedBox(height: 8),
-                                  _buildPasswordInput(),
-
-                                  const SizedBox(height: 6),
-                                  // Helper text below password
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 2.0,
-                                    ),
-                                    child: Text(
-                                      'Minimum 8 characters with a mix of letters and numbers.',
-                                      style: AppTypography.captionSm.copyWith(
-                                        color: AppColors.authBrown.withValues(
-                                          alpha: 0.8,
-                                        ),
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 14),
-
-                                  // --- Forgot Password Link ---
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: GestureDetector(
-                                      onTap: _handleForgotPassword,
-                                      child: Text(
-                                        'Forgot Password?',
-                                        style: AppTypography.labelMdSemiBold
-                                            .copyWith(
-                                          color: const Color(0xFF2563EB),
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 20),
-
-                                  // --- Login Button ---
-                                  _buildLoginButton(isLoading: isLoading),
-
-                                  const SizedBox(height: 24),
-
-                                  // --- Divider Row: "or continue with" ---
-                                  Row(
-                                    children: [
-                                      const Expanded(
-                                        child: Divider(
-                                          color: AppColors.borderVariant,
-                                          height: 1,
-                                          thickness: 1,
-                                        ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 14.0,
-                                        ),
-                                        child: Text(
-                                          'or continue with',
-                                          style: AppTypography.labelMdMedium
-                                              .copyWith(
-                                            color: AppColors.authBrown
-                                                .withValues(alpha: 0.75),
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                      const Expanded(
-                                        child: Divider(
-                                          color: AppColors.borderVariant,
-                                          height: 1,
-                                          thickness: 1,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-
-                                  const SizedBox(height: 20),
-
-                                  // --- Sign in with Google Button ---
-                                  _buildGoogleSignInButton(isLoading: isLoading),
-                                ],
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 32),
-
-                          // ==========================================
-                          // FOOTER: Don't have an account? Sign up for free
-                          // ==========================================
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                "Don't have an account? ",
-                                style: AppTypography.bodyMd.copyWith(
-                                  color: AppColors.authBrown,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              GestureDetector(
-                                onTap: () => context.push(RouteNames.register),
-                                child: Text(
-                                  'Sign up for free',
-                                  style: AppTypography.labelMdSemiBold.copyWith(
-                                    color: const Color(0xFF2563EB),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        );
+              ],
+            ),
+          );
         },
       ),
     );
@@ -298,25 +350,31 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2.0),
+      padding: ResponsiveLayout.symmetric(context, horizontal: 2.0),
       child: Text(
         text,
-        style: AppTypography.labelMd.copyWith(
-          color: AppColors.authBrown,
-          fontWeight: FontWeight.w600,
-          fontSize: 14,
-        ),
+        style: AppTypography.labelMd
+            .copyWith(
+              color: AppColors.authBrown,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            )
+            .responsive(context),
       ),
     );
   }
 
   Widget _buildEmailInput() {
+    final iconSize = ResponsiveLayout.size(context, 20.0, min: 18.0);
+
     return TextFormField(
       controller: _emailController,
       keyboardType: TextInputType.emailAddress,
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.email],
-      style: AppTypography.bodyXl.copyWith(fontSize: 15),
+      style: AppTypography.bodyXl
+          .copyWith(fontSize: 15)
+          .responsive(context),
       validator: (val) {
         if (val == null || val.trim().isEmpty) {
           return 'Please enter your email';
@@ -333,20 +391,24 @@ class _LoginScreenState extends State<LoginScreen> {
         filled: true,
         fillColor: AppColors.inputFill,
         hintText: 'student@example.com',
-        hintStyle: AppTypography.bodyXl.copyWith(
-          color: AppColors.inputPlaceholder,
-          fontSize: 15,
-        ),
-        prefixIcon: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14),
+        hintStyle: AppTypography.bodyXl
+            .copyWith(
+              color: AppColors.inputPlaceholder,
+              fontSize: 15,
+            )
+            .responsive(context),
+        prefixIcon: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: ResponsiveLayout.size(context, 14.0),
+          ),
           child: Icon(
             AppIcons.email,
             color: AppColors.authIconBrown,
-            size: 20,
+            size: iconSize,
           ),
         ),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 44,
+        prefixIconConstraints: BoxConstraints(
+          minWidth: ResponsiveLayout.size(context, 44.0, min: 40.0),
           minHeight: 20,
         ),
         border: OutlineInputBorder(
@@ -369,22 +431,26 @@ class _LoginScreenState extends State<LoginScreen> {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: ResponsiveLayout.size(context, 16.0),
+          vertical: ResponsiveLayout.size(context, 14.0, min: 12.0),
         ),
       ),
     );
   }
 
   Widget _buildPasswordInput() {
+    final iconSize = ResponsiveLayout.size(context, 20.0, min: 18.0);
+
     return TextFormField(
       controller: _passwordController,
       obscureText: _obscurePassword,
       textInputAction: TextInputAction.done,
       onFieldSubmitted: (_) => _handleLogin(),
       autofillHints: const [AutofillHints.password],
-      style: AppTypography.bodyXl.copyWith(fontSize: 15),
+      style: AppTypography.bodyXl
+          .copyWith(fontSize: 15)
+          .responsive(context),
       validator: (val) {
         if (val == null || val.isEmpty) {
           return 'Please enter your password';
@@ -398,27 +464,31 @@ class _LoginScreenState extends State<LoginScreen> {
         filled: true,
         fillColor: AppColors.inputFill,
         hintText: '••••••••',
-        hintStyle: AppTypography.bodyXl.copyWith(
-          color: AppColors.inputPlaceholder,
-          fontSize: 15,
-        ),
-        prefixIcon: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14),
+        hintStyle: AppTypography.bodyXl
+            .copyWith(
+              color: AppColors.inputPlaceholder,
+              fontSize: 15,
+            )
+            .responsive(context),
+        prefixIcon: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: ResponsiveLayout.size(context, 14.0),
+          ),
           child: Icon(
             AppIcons.lock,
             color: AppColors.authIconBrown,
-            size: 20,
+            size: iconSize,
           ),
         ),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 44,
+        prefixIconConstraints: BoxConstraints(
+          minWidth: ResponsiveLayout.size(context, 44.0, min: 40.0),
           minHeight: 20,
         ),
         suffixIcon: IconButton(
           icon: Icon(
             _obscurePassword ? AppIcons.visibility : AppIcons.visibilityOff,
             color: AppColors.authBrown,
-            size: 20,
+            size: iconSize,
           ),
           onPressed: () {
             setState(() {
@@ -446,22 +516,24 @@ class _LoginScreenState extends State<LoginScreen> {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: ResponsiveLayout.size(context, 16.0),
+          vertical: ResponsiveLayout.size(context, 14.0, min: 12.0),
         ),
       ),
     );
   }
 
   Widget _buildLoginButton({bool isLoading = false}) {
+    final buttonHeight = ResponsiveLayout.size(context, 50.0, min: 48.0);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: isLoading ? null : _handleLogin,
         borderRadius: BorderRadius.circular(9999),
         child: Ink(
-          height: 50,
+          height: buttonHeight,
           decoration: BoxDecoration(
             color: isLoading
                 ? AppColors.orange500.withValues(alpha: 0.7)
@@ -487,11 +559,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   )
                 : Text(
                     'Login',
-                    style: AppTypography.labelMd.copyWith(
-                      color: AppColors.surfaceWhite,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: AppTypography.labelMd
+                        .copyWith(
+                          color: AppColors.surfaceWhite,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        )
+                        .responsive(context),
                   ),
           ),
         ),
@@ -500,6 +574,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildGoogleSignInButton({required bool isLoading}) {
+    final buttonHeight = ResponsiveLayout.size(context, 52.0, min: 48.0);
+    final googleIconSize = ResponsiveLayout.size(context, 20.0, min: 18.0);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -510,20 +587,32 @@ class _LoginScreenState extends State<LoginScreen> {
                   .add(const GoogleSignInRequested()),
         borderRadius: BorderRadius.circular(9999),
         child: Ink(
-          height: 52,
+          height: buttonHeight,
           decoration: BoxDecoration(
             color: AppColors.surfaceWhite,
             borderRadius: BorderRadius.circular(9999),
             border: Border.all(color: AppColors.borderVariant, width: 1),
             boxShadow: AppElevation.elevation1,
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SvgPicture.asset(AppIcons.googleSvg, width: 20, height: 20),
-              const SizedBox(width: 10),
-              Text('Sign in with Google', style: AppTypography.labelMd),
-            ],
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SvgPicture.asset(
+                    AppIcons.googleSvg,
+                    width: googleIconSize,
+                    height: googleIconSize,
+                  ),
+                  ResponsiveLayout.hGap(context, 10.0),
+                  Text(
+                    'Sign in with Google',
+                    style: AppTypography.labelMd.responsive(context),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
