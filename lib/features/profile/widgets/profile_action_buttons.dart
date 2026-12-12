@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_typography.dart';
 
 /// Action buttons row: Edit Profile (outlined blue) and
-/// Manage Subscription (filled orange CTA) matching Screenshot 1.
+/// Payments (filled orange CTA).
 class ProfileActionButtons extends StatelessWidget {
   final VoidCallback? onEditProfile;
-  final VoidCallback? onManageSubscription;
+  final VoidCallback? onPayments;
 
   const ProfileActionButtons({
     super.key,
     this.onEditProfile,
-    this.onManageSubscription,
+    this.onPayments,
   });
 
   @override
@@ -52,6 +52,7 @@ class ProfileActionButtons extends StatelessWidget {
                         'Edit Profile',
                         maxLines: 1,
                         style: AppTypography.labelMdMedium.copyWith(
+                          fontFamily: AppTypography.fontFamilyPoppins,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: const Color(0xFF1E5BB0),
@@ -67,13 +68,13 @@ class ProfileActionButtons extends StatelessWidget {
 
         const SizedBox(width: 12),
 
-        // Right: Manage Subscription
+        // Right: Payments
         Expanded(
           child: Material(
             color: const Color(0xFFFF6A00),
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              onTap: onManageSubscription,
+              onTap: onPayments,
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 height: 48,
@@ -89,15 +90,16 @@ class ProfileActionButtons extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
-                        Icons.local_offer_outlined,
+                        Icons.payments_outlined,
                         size: 17,
                         color: Colors.white,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'Manage Subscription',
+                        'Payments',
                         maxLines: 1,
                         style: AppTypography.labelMdMedium.copyWith(
+                          fontFamily: AppTypography.fontFamilyPoppins,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: Colors.white,

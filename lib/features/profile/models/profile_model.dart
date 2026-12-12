@@ -141,15 +141,19 @@ class ProfileModel {
     bool? subscriptionActive,
     DateTime? nextBillingDate,
     bool clearStats = false,
+    bool clearAcademicStream = false,
+    bool clearAvatarUrl = false,
   }) {
     return ProfileModel(
       userId: userId ?? this.userId,
       fullName: fullName ?? this.fullName,
       email: email ?? this.email,
       gradeLevel: gradeLevel ?? this.gradeLevel,
-      academicStream: academicStream ?? this.academicStream,
+      academicStream: clearAcademicStream
+          ? null
+          : (academicStream ?? this.academicStream),
       schoolName: schoolName ?? this.schoolName,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
+      avatarUrl: clearAvatarUrl ? null : (avatarUrl ?? this.avatarUrl),
       isPremium: isPremium ?? this.isPremium,
       totalPoints: clearStats ? null : (totalPoints ?? this.totalPoints),
       globalRank: clearStats ? null : (globalRank ?? this.globalRank),

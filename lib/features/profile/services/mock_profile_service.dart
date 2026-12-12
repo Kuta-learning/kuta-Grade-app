@@ -41,6 +41,22 @@ class MockProfileService implements ProfileService {
   }
 
   @override
+  Future<String> requestChangePasswordOtp() async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    return 'Verification OTP sent to your email.';
+  }
+
+  @override
+  Future<String> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String otp,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 500));
+    return 'Password changed successfully.';
+  }
+
+  @override
   Future<void> clearCache() async {
     await _storage.remove(StorageKeys.profileCache);
   }
