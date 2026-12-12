@@ -8,8 +8,29 @@ class ApiEndpoints {
   ApiEndpoints._();
 
   /// Backend base URL, loaded from the `API_BASE_URL` environment entry.
-  static String get baseUrl =>
-      dotenv.maybeGet('API_BASE_URL', fallback: '') ?? '';
+  static String get baseUrl => dotenv.isInitialized
+      ? (dotenv.maybeGet('API_BASE_URL', fallback: '') ?? '')
+      : '';
+
+  /// Static media / uploads root URL (strips trailing `/api` from [baseUrl]).
+  static String get mediaBaseUrl {
+    final base = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    if (base.endsWith('/api')) {
+      return base.substring(0, base.length - 4);
+    }
+    return base;
+  }
+
+  /// Resolves relative media paths (e.g. `/uploads/avatar.png`) against [mediaBaseUrl].
+  static String? resolveMediaUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    final trimmed = url.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return mediaBaseUrl.isEmpty ? path : '$mediaBaseUrl$path';
+  }
 
   // ── Authentication ────────────────────────────────────────────────────────
   static const String register = '/auth/register';
@@ -24,12 +45,21 @@ class ApiEndpoints {
   static const String forgotPassword = '/auth/forgot-password';
   static const String verifyOtp = '/auth/verify-otp';
   static const String resetPassword = '/auth/reset-password';
+  static const String requestChangePasswordOtp =
+      '/auth/change-password/request-otp';
+  static const String changePassword = '/auth/change-password';
 
   // ── National Exams & Exam Simulator ───────────────────────────────────────
   static const String nationalExamsDashboard = '/national-exams/dashboard';
   static const String nationalExamsSubjects = '/national-exams/subjects';
+  static const String nationalExamYears = '/national-exams/years';
+  static String nationalExamsByYear(int year) =>
+      '/national-exams/years/$year/exams';
   static String nationalExamsBySubject(String subjectId) =>
       '/national-exams/subjects/$subjectId/exams';
+  static const String nationalExamPurchases = '/national-exams/purchases';
+  static String singleExamPurchase(String examId) =>
+      '/national-exams/$examId/purchases';
   static String startExam(String examId) => '/national-exams/$examId/start';
   static String retakeExam(String examId) => '/national-exams/$examId/retake';
   static String pauseExam(String attemptId) =>
@@ -44,6 +74,8 @@ class ApiEndpoints {
       '/national-exams/attempts/$attemptId';
 
   // ── Short Notes & Lessons ──────────────────────────────────────────────────
+  static const String shortNotesPricing = '/short-notes/pricing';
+  static const String shortNotesPurchases = '/short-notes/purchases';
   static const String shortNotesSubjects = '/short-notes/subjects';
   static String shortNotesSubjectDetail(String subjectId) =>
       '/short-notes/subjects/$subjectId';
@@ -53,6 +85,10 @@ class ApiEndpoints {
       '/short-notes/chapters/$chapterId/progress';
   static String downloadChapterPdf(String chapterId) =>
       '/short-notes/chapters/$chapterId/download';
+
+  // ── School Licensing & Media Uploads ───────────────────────────────────────
+  static const String redeemKey = '/student/redeem-key';
+  static const String upload = '/upload';
 
   // ── Grades Courses, Lessons & Quizzes ──────────────────────────────────────
   static String coursesByGrade(dynamic gradeLevel) =>

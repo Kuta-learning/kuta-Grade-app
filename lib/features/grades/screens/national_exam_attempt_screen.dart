@@ -1188,16 +1188,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     );
   }
 
-  String? _resolveImageUrl(String? url) {
-    if (url == null || url.trim().isEmpty) return null;
-    final trimmed = url.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-    final base = ApiEndpoints.baseUrl.replaceAll(RegExp(r'/+$'), '');
-    final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
-    return '$base$path';
-  }
+  String? _resolveImageUrl(String? url) => ApiEndpoints.resolveMediaUrl(url);
 
   void _showImageZoom(BuildContext context, String imageUrl) {
     showDialog<void>(

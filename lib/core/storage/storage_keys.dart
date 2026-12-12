@@ -64,6 +64,17 @@ abstract class StorageKeys {
   static String notesChapterLessonCache(String chapterId) =>
       'notes_chapter_lesson_$chapterId';
 
+  /// Serialized JSON cache of payments & bundles catalog + history.
+  static const String paymentsCatalogCache = 'payments_catalog_cache';
+
+  /// Generates cache key for subject exams shown in Multi-Exam purchase scope.
+  static String paymentSubjectExamsCache(
+    String subjectId,
+    int gradeLevel,
+    String? stream,
+  ) =>
+      'payment_subject_exams_${subjectId}_g${gradeLevel}_${stream ?? 'none'}';
+
   // ── User Preferences ─────────────────────────────────────────────────────
   /// App locale code (e.g. "en", "am").
   static const String preferredLocale = 'preferred_locale';
