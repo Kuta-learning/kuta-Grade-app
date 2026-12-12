@@ -228,7 +228,8 @@ class ExamAttempt {
       attemptId: json['attemptId'] as String? ?? json['id'] as String? ?? '',
       examId: examId,
       timeRemainingSeconds: json['timeRemainingSeconds'] as int? ?? 0,
-      currentQuestionIndex: json['currentQuestionIndex'] as int? ??
+      currentQuestionIndex:
+          json['currentQuestionIndex'] as int? ??
           json['lastQuestionIndex'] as int?,
       status: json['status'] as String?,
       questions: questions,
@@ -322,18 +323,20 @@ class ExamQuestionReviewItem {
     final qRaw = json['question'];
     final Map<String, dynamic>? qObj = qRaw is Map
         ? (qRaw is Map<String, dynamic>
-            ? qRaw
-            : qRaw.map((k, v) => MapEntry(k.toString(), v)))
+              ? qRaw
+              : qRaw.map((k, v) => MapEntry(k.toString(), v)))
         : null;
 
-    final questionId = json['questionId'] as String? ??
+    final questionId =
+        json['questionId'] as String? ??
         qObj?['id'] as String? ??
         json['id'] as String? ??
         '';
 
     final order = json['order'] as int? ?? qObj?['order'] as int?;
 
-    final questionText = json['questionText'] as String? ??
+    final questionText =
+        json['questionText'] as String? ??
         qObj?['text'] as String? ??
         qObj?['prompt'] as String? ??
         json['text'] as String? ??
@@ -347,11 +350,12 @@ class ExamQuestionReviewItem {
         qObj?['imageUrl'] as String? ??
         qObj?['image'] as String?;
 
-    String? selectedOptId = json['selectedOptionId'] as String? ??
-        json['userOptionId'] as String?;
+    String? selectedOptId =
+        json['selectedOptionId'] as String? ?? json['userOptionId'] as String?;
     String? selectedOptText = json['selectedOptionText'] as String? ??
         json['userOptionText'] as String?;
-    String? selectedOptLabel = json['selectedOptionLabel'] as String? ??
+    String? selectedOptLabel =
+        json['selectedOptionLabel'] as String? ??
         json['userOptionLabel'] as String?;
 
     // Check userAnswer object (OpenAPI contract)
@@ -383,7 +387,10 @@ class ExamQuestionReviewItem {
 
     String? correctOptId = json['correctOptionId'] as String? ??
         qObj?['correctOptionId'] as String?;
-    String? correctOptText = json['correctOptionText'] as String? ??
+    String? correctOptText =
+        json['correctOptionText'] as String? ??
+        json['correctAnswer'] as String? ??
+        json['answer'] as String? ??
         json['correct_answer'] as String?;
     String? correctOptLabel = json['correctOptionLabel'] as String?;
 
@@ -441,7 +448,8 @@ class ExamQuestionReviewItem {
     }
 
     // Robust evaluation of correctness across all possible API conventions
-    final dynamic rawCorrect = json['isCorrect'] ??
+    final dynamic rawCorrect =
+        json['isCorrect'] ??
         json['wasCorrect'] ??
         json['is_correct'] ??
         json['correct'] ??
@@ -458,18 +466,29 @@ class ExamQuestionReviewItem {
       isCorrect = rawCorrect > 0;
     } else if (rawCorrect is String) {
       final s = rawCorrect.trim().toLowerCase();
-      isCorrect = (s == 'true' || s == '1' || s == 'correct' || s == 'right' || s == 'passed');
+      isCorrect =
+          (s == 'true' ||
+          s == '1' ||
+          s == 'correct' ||
+          s == 'right' ||
+          s == 'passed');
     }
 
     if (!isCorrect) {
-      final status = (json['status'] ?? qObj?['status'])?.toString().toUpperCase();
+      final status = (json['status'] ?? qObj?['status'])
+          ?.toString()
+          .toUpperCase();
       if (status == 'CORRECT' || status == 'RIGHT' || status == 'PASSED') {
         isCorrect = true;
       }
     }
 
     if (!isCorrect) {
-      final scoreVal = json['score'] ?? json['points'] ?? json['earnedPoints'] ?? qObj?['score'];
+      final scoreVal =
+          json['score'] ??
+          json['points'] ??
+          json['earnedPoints'] ??
+          qObj?['score'];
       if (scoreVal is num && scoreVal > 0) {
         isCorrect = true;
       }
@@ -490,7 +509,8 @@ class ExamQuestionReviewItem {
       } else if (selectedOptText != null &&
           correctOptText != null &&
           selectedOptText.trim().isNotEmpty &&
-          selectedOptText.trim().toLowerCase() == correctOptText.trim().toLowerCase()) {
+          selectedOptText.trim().toLowerCase() ==
+              correctOptText.trim().toLowerCase()) {
         isCorrect = true;
       }
     }
@@ -498,7 +518,8 @@ class ExamQuestionReviewItem {
     // When verified correct, ensure correct option fields carry over the selected option info
     if (isCorrect) {
       correctOptId ??= selectedOptId;
-      correctOptText = (correctOptText != null && correctOptText.trim().isNotEmpty)
+      correctOptText =
+          (correctOptText != null && correctOptText.trim().isNotEmpty)
           ? correctOptText
           : selectedOptText;
       correctOptLabel = (correctOptLabel != null && correctOptLabel.isNotEmpty)
@@ -518,8 +539,8 @@ class ExamQuestionReviewItem {
       correctOptionText: correctOptText,
       correctOptionLabel: correctOptLabel,
       isCorrect: isCorrect,
-      explanation: json['explanation'] as String? ??
-          qObj?['explanation'] as String?,
+      explanation:
+          json['explanation'] as String? ?? qObj?['explanation'] as String?,
     );
   }
 }
@@ -580,26 +601,30 @@ class ExamResultReview {
           : m.map((k, v) => MapEntry(k.toString(), v));
     }
 
-    final rawQuestions = (target['questions'] ??
-            target['questionBreakdown'] ??
-            target['breakdown'] ??
-            target['answers'] ??
-            target['results'] ??
-            target['review'] ??
-            target['items'] ??
-            target['gradedAnswers'] ??
-            json['questions'] ??
-            json['results'] ??
-            json['review']) as List<dynamic>? ??
+    final rawQuestions =
+        (target['questions'] ??
+                target['questionBreakdown'] ??
+                target['breakdown'] ??
+                target['answers'] ??
+                target['results'] ??
+                target['review'] ??
+                target['items'] ??
+                target['gradedAnswers'] ??
+                json['questions'] ??
+                json['results'] ??
+                json['review'])
+            as List<dynamic>? ??
         [];
 
     final parsedQuestions = rawQuestions
         .whereType<Map>()
-        .map((q) => ExamQuestionReviewItem.fromJson(
-              q is Map<String, dynamic>
-                  ? q
-                  : q.map((k, v) => MapEntry(k.toString(), v)),
-            ))
+        .map(
+          (q) => ExamQuestionReviewItem.fromJson(
+            q is Map<String, dynamic>
+                ? q
+                : q.map((k, v) => MapEntry(k.toString(), v)),
+          ),
+        )
         .toList();
 
     final examMap = target['exam'] is Map
@@ -660,7 +685,8 @@ class ExamResultReview {
             : null);
 
     return ExamResultReview(
-      attemptId: target['attemptId'] as String? ??
+      attemptId:
+          target['attemptId'] as String? ??
           target['id'] as String? ??
           json['attemptId'] as String? ??
           '',
@@ -671,7 +697,8 @@ class ExamResultReview {
       totalQuestions: totalQuestions,
       accuracy: accuracy,
       timeSpentSeconds: target['timeSpentSeconds'] as int? ?? 0,
-      totalDurationSeconds: target['totalDurationSeconds'] as int? ??
+      totalDurationSeconds:
+          target['totalDurationSeconds'] as int? ??
           target['durationSeconds'] as int?,
       passed: passed,
       correctAnswers: correctAnswers,

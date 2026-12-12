@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/storage/storage_keys.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/note_models.dart';
@@ -36,29 +37,90 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   late String _selectedGrade;
   SubjectNotesDetail? _detail;
 
+  /// Parses the numeric grade from a string like "Grade 10" → 10.
+  /// Returns null if the string doesn't contain a recognisable integer.
+  int? _parseGradeNumber(String gradeLabel) {
+    final match = RegExp(r'\d+').firstMatch(gradeLabel);
+    if (match == null) return null;
+    return int.tryParse(match.group(0)!);
+  }
+
+  bool _isStateForCurrentScreen(
+    SubjectNotesDetailLoaded state,
+    String lookupId,
+    int? gradeNumber,
+  ) {
+    final matchesSubject = state.subjectId.isEmpty ||
+        state.subjectId == lookupId ||
+        state.subjectId == widget.subjectTitle ||
+        state.detail.subjectId == lookupId ||
+        state.detail.subjectTitle.toLowerCase() ==
+            widget.subjectTitle.toLowerCase();
+
+    final stateGradeNum = state.gradeLevel ??
+        state.detail.selectedGrade ??
+        _parseGradeNumber(state.detail.gradeLevel);
+
+    final matchesGrade = gradeNumber == null ||
+        stateGradeNum == null ||
+        stateGradeNum == gradeNumber;
+
+    return matchesSubject && matchesGrade;
+  }
+
+  SubjectNotesDetail? _getActiveDetail(
+    NotesState? state,
+    String lookupId,
+    int? gradeNumber,
+  ) {
+    if (state is SubjectNotesDetailLoaded &&
+        _isStateForCurrentScreen(state, lookupId, gradeNumber)) {
+      return state.detail;
+    }
+    if (_detail != null) {
+      final detailGradeNum = _detail!.selectedGrade ??
+          _parseGradeNumber(_detail!.gradeLevel);
+      if (gradeNumber == null ||
+          detailGradeNum == null ||
+          detailGradeNum == gradeNumber) {
+        return _detail;
+      }
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
     _selectedGrade = widget.gradeLevel;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final lookupId = widget.subjectId != null && widget.subjectId!.isNotEmpty
-          ? widget.subjectId!
-          : widget.subjectTitle;
-      try {
-        final bloc = context.read<NotesBloc>();
-        final cached =
-            bloc.getCachedDetail(lookupId) ??
-            bloc.getCachedDetail(widget.subjectTitle);
-        if (cached != null) {
-          setState(() => _detail = cached);
-        } else {
-          bloc.add(LoadSubjectNotesDetail(lookupId));
+    final lookupId = widget.subjectId != null && widget.subjectId!.isNotEmpty
+        ? widget.subjectId!
+        : widget.subjectTitle;
+    final gradeNumber = _parseGradeNumber(widget.gradeLevel);
+
+    try {
+      final bloc = context.read<NotesBloc>();
+      final cached = bloc.getCachedDetail(lookupId, gradeLevel: gradeNumber);
+      if (cached != null) {
+        final cachedGrade =
+            cached.selectedGrade ?? _parseGradeNumber(cached.gradeLevel);
+        if (gradeNumber == null ||
+            cachedGrade == null ||
+            cachedGrade == gradeNumber) {
+          _detail = cached;
         }
-      } catch (_) {
-        // BlocProvider unavailable — error shown via NotesError state
       }
-    });
+      bloc.add(
+        LoadSubjectNotesDetail(
+          lookupId,
+          gradeLevel: gradeNumber,
+          forceRefresh: true,
+        ),
+      );
+    } catch (_) {
+      // BlocProvider unavailable — error shown via NotesError state
+    }
   }
 
   void _onDownloadAll() {
@@ -86,13 +148,6 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       '&chapterNumber=${Uri.encodeComponent(chapter.chapterNumber)}'
       '&chapterId=${Uri.encodeComponent(chapter.id)}',
     );
-    if (!mounted) return;
-    final lookupId = widget.subjectId != null && widget.subjectId!.isNotEmpty
-        ? widget.subjectId!
-        : widget.subjectTitle;
-    try {
-      context.read<NotesBloc>().add(LoadSubjectNotesDetail(lookupId));
-    } catch (_) {}
   }
 
   void _onDownloadChapter(ChapterNoteItem chapter) {
@@ -109,8 +164,15 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     final lookupId = widget.subjectId != null && widget.subjectId!.isNotEmpty
         ? widget.subjectId!
         : widget.subjectTitle;
+    final gradeNumber = _parseGradeNumber(_selectedGrade);
     try {
-      context.read<NotesBloc>().add(LoadSubjectNotesDetail(lookupId));
+      context.read<NotesBloc>().add(
+        LoadSubjectNotesDetail(
+          lookupId,
+          gradeLevel: gradeNumber,
+          forceRefresh: true,
+        ),
+      );
     } catch (_) {}
   }
 
@@ -167,7 +229,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                       children: [
                         Text(
                           'Notes',
-                          style: GoogleFonts.inter(
+                          style: const TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 11,
                             fontWeight: FontWeight.w400,
                             color: AppColors.textSecondary,
@@ -177,7 +240,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
                             '>',
-                            style: GoogleFonts.inter(
+                            style: const TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 10,
                               fontWeight: FontWeight.w400,
                               color: AppColors.textSecondary,
@@ -187,7 +251,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                         Flexible(
                           child: Text(
                             widget.subjectTitle,
-                            style: GoogleFonts.inter(
+                            style: const TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 11,
                               fontWeight: FontWeight.w400,
                               color: AppColors.textSecondary,
@@ -200,7 +265,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Text(
                             '>',
-                            style: GoogleFonts.inter(
+                            style: const TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 10,
                               fontWeight: FontWeight.w400,
                               color: AppColors.textSecondary,
@@ -209,7 +275,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                         ),
                         Text(
                           _selectedGrade,
-                          style: GoogleFonts.inter(
+                          style: const TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.orange900,
@@ -248,7 +315,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                         const SizedBox(width: 5),
                         Text(
                           _selectedGrade,
-                          style: GoogleFonts.inter(
+                          style: const TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.headlineDark,
@@ -274,10 +342,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               // 2. Hero Subject Card
               Builder(
                 builder: (context) {
-                  final activeDetail =
-                      _detail ??
-                      bloc?.getCachedDetail(lookupId) ??
-                      bloc?.getCachedDetail(widget.subjectTitle);
+                  final gradeNumber = _parseGradeNumber(_selectedGrade);
+                  final activeDetail = _getActiveDetail(
+                    bloc?.state,
+                    lookupId,
+                    gradeNumber,
+                  );
                   final totalCount =
                       activeDetail?.totalChapters ??
                       activeDetail?.chapters.length ??
@@ -285,12 +355,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   final subtitle = totalCount > 0
                       ? '$totalCount Chapters Available • PDF & Interactive Reader'
                       : 'Study Guides & Interactive Reader';
-                  final sizeText = activeDetail?.totalFileSize ?? '24 MB';
+                  final sizeText = activeDetail?.totalFileSize ?? '';
 
                   return _SubjectHeroCard(
                     title: '${widget.subjectTitle} - $_selectedGrade',
                     subtitle: subtitle,
-                    downloadButtonText: 'Download All Notes ($sizeText)',
+                    downloadButtonText: sizeText.isNotEmpty
+                        ? 'Download All Notes ($sizeText)'
+                        : 'Download All Notes',
                     onDownloadAll: _onDownloadAll,
                   );
                 },
@@ -300,10 +372,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               // 3. Section Title & Filter Icon Row
               Builder(
                 builder: (context) {
-                  final activeDetail =
-                      _detail ??
-                      bloc?.getCachedDetail(lookupId) ??
-                      bloc?.getCachedDetail(widget.subjectTitle);
+                  final gradeNumber = _parseGradeNumber(_selectedGrade);
+                  final activeDetail = _getActiveDetail(
+                    bloc?.state,
+                    lookupId,
+                    gradeNumber,
+                  );
                   final showing = activeDetail?.chapters.length ?? 0;
                   final total = activeDetail?.totalChapters ?? showing;
 
@@ -315,7 +389,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                         children: [
                           Text(
                             'Chapter Notes',
-                            style: GoogleFonts.inter(
+                            style: const TextStyle(
+                              fontFamily: AppTypography.fontFamilyPoppins,
                               fontSize: 16.5,
                               fontWeight: FontWeight.w700,
                               color: AppColors.headlineDark,
@@ -326,7 +401,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                             const SizedBox(width: 6),
                             Text(
                               '(Showing $showing of $total)',
-                              style: GoogleFonts.inter(
+                              style: const TextStyle(
+                                fontFamily: AppTypography.fontFamilyOpenSans,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w400,
                                 color: AppColors.textSecondary,
@@ -350,7 +426,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
               if (bloc != null)
                 BlocConsumer<NotesBloc, NotesState>(
                   listener: (context, state) {
-                    if (state is SubjectNotesDetailLoaded) {
+                    final gradeNumber = _parseGradeNumber(_selectedGrade);
+                    if (state is SubjectNotesDetailLoaded &&
+                        _isStateForCurrentScreen(state, lookupId, gradeNumber)) {
                       setState(() {
                         _detail = state.detail;
                         if (state.detail.gradeLevel.isNotEmpty) {
@@ -360,20 +438,18 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                     }
                   },
                   builder: (context, state) {
-                    final detail = (state is SubjectNotesDetailLoaded)
-                        ? state.detail
-                        : (_detail ??
-                              bloc?.getCachedDetail(lookupId) ??
-                              bloc?.getCachedDetail(widget.subjectTitle));
+                    final gradeNumber = _parseGradeNumber(_selectedGrade);
+                    final detail = _getActiveDetail(
+                      state,
+                      lookupId,
+                      gradeNumber,
+                    );
 
                     if (detail != null && detail.chapters.isNotEmpty) {
                       return _buildChaptersList(detail.chapters);
                     }
                     if (state is NotesError && detail == null) {
                       return _buildErrorState(state.message);
-                    }
-                    if (state is NotesLoading && _detail == null) {
-                      return const NotesLoadingSkeleton(itemCount: 4);
                     }
                     if (detail != null && detail.chapters.isEmpty) {
                       return _buildEmptyState();
@@ -413,7 +489,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           const SizedBox(height: 12),
           Text(
             'No notes uploaded yet for $_selectedGrade',
-            style: GoogleFonts.inter(
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyPoppins,
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.headlineDark,
@@ -422,7 +499,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           const SizedBox(height: 4),
           Text(
             'Check back soon or choose another grade level.',
-            style: GoogleFonts.inter(
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
               fontSize: 12,
               color: AppColors.textSecondary,
             ),
@@ -456,7 +534,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           const SizedBox(height: 12),
           Text(
             'Unable to load notes',
-            style: GoogleFonts.inter(
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyPoppins,
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.headlineDark,
@@ -466,7 +545,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           const SizedBox(height: 4),
           Text(
             cleanMessage,
-            style: GoogleFonts.inter(
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
               fontSize: 12,
               color: AppColors.textSecondary,
             ),
@@ -519,7 +599,7 @@ class _SubjectHeroCard extends StatelessWidget {
   const _SubjectHeroCard({
     required this.title,
     required this.subtitle,
-    this.downloadButtonText = 'Download All Notes (42 MB)',
+    this.downloadButtonText = 'Download All Notes',
     required this.onDownloadAll,
   });
 
@@ -531,7 +611,8 @@ class _SubjectHeroCard extends StatelessWidget {
     if (norm.contains('math')) {
       watermarkWidget = Text(
         'Σ',
-        style: GoogleFonts.inter(
+        style: const TextStyle(
+          fontFamily: AppTypography.fontFamilyOpenSans,
           fontSize: 60,
           fontWeight: FontWeight.w700,
           color: const Color(0xFFFDE8DE),
@@ -609,7 +690,8 @@ class _SubjectHeroCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.inter(
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyPoppins,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: AppColors.headlineDark,
@@ -619,7 +701,8 @@ class _SubjectHeroCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   subtitle,
-                  style: GoogleFonts.inter(
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w400,
                     color: AppColors.textSecondary,
@@ -650,7 +733,8 @@ class _SubjectHeroCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           downloadButtonText,
-                          style: GoogleFonts.inter(
+                          style: const TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                             letterSpacing: -0.1,
