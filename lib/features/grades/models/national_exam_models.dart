@@ -23,12 +23,15 @@ Map<String, dynamic>? _examMap(dynamic value) {
 enum ExamUserStatus {
   notStarted,
   inProgress,
+  paused,
   submitted;
 
   static ExamUserStatus fromString(String? status) {
     switch (status?.toUpperCase()) {
       case 'IN_PROGRESS':
         return ExamUserStatus.inProgress;
+      case 'PAUSED':
+        return ExamUserStatus.paused;
       case 'SUBMITTED':
       case 'COMPLETED':
         return ExamUserStatus.submitted;
@@ -45,6 +48,7 @@ class ExamPaperItem {
   final int? durationMinutes;
   final int? totalQuestions;
   final ExamUserStatus userStatus;
+  final String? actionLabel;
   final int? latestScore;
   final String? attemptId;
   final ContentAccess access;
@@ -56,23 +60,80 @@ class ExamPaperItem {
     required this.durationMinutes,
     required this.totalQuestions,
     required this.userStatus,
+    this.actionLabel,
     this.latestScore,
     this.attemptId,
     this.access = const ContentAccess.free(),
   });
 
   factory ExamPaperItem.fromJson(Map<String, dynamic> json) {
+    // Attempt ID can be direct string or nested object/array from various Prisma conventions
+    String? attemptId = json['attemptId'] as String? ??
+        json['latestAttemptId'] as String? ??
+        json['lastAttemptId'] as String?;
+
+    if (attemptId == null || attemptId.isEmpty) {
+      final attemptObj = json['attempt'] ??
+          json['latestAttempt'] ??
+          json['lastAttempt'] ??
+          json['userAttempt'];
+      if (attemptObj is Map) {
+        attemptId = attemptObj['id'] as String? ??
+            attemptObj['attemptId'] as String?;
+      }
+    }
+
+    if (attemptId == null || attemptId.isEmpty) {
+      final attemptsList = json['attempts'] ?? json['userAttempts'];
+      if (attemptsList is List &&
+          attemptsList.isNotEmpty &&
+          attemptsList.first is Map) {
+        final first = attemptsList.first as Map;
+        attemptId = first['id'] as String? ?? first['attemptId'] as String?;
+      }
+    }
+
+    final rawStatus = json['userStatus'] as String? ??
+        (json['latestAttempt'] is Map
+            ? (json['latestAttempt'] as Map)['status'] as String?
+            : null) ??
+        (json['attempt'] is Map
+            ? (json['attempt'] as Map)['status'] as String?
+            : null);
+
+    final actionLabel = json['actionLabel'] as String?;
+
+    var userStatus = ExamUserStatus.fromString(rawStatus);
+    if (userStatus == ExamUserStatus.notStarted && actionLabel != null) {
+      if (actionLabel.toUpperCase() == 'RESUME') {
+        userStatus = ExamUserStatus.paused;
+      } else if (actionLabel.toUpperCase() == 'REVIEW') {
+        userStatus = ExamUserStatus.submitted;
+      }
+    }
+
+    final latestScore = json['latestScore'] as int? ??
+        (json['latestAttempt'] is Map
+            ? (json['latestAttempt'] as Map)['score'] as int?
+            : null);
+
+    final effectiveScore =
+        latestScore ?? _examInt(json['latestScore']);
+    final effectiveStatus =
+        userStatus != ExamUserStatus.notStarted
+            ? userStatus
+            : ExamUserStatus.fromString(json['status']?.toString());
+
     return ExamPaperItem(
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? json['name']?.toString() ?? '',
       year: _examInt(json['year']),
       durationMinutes: _examInt(json['durationMinutes']),
       totalQuestions: _examInt(json['totalQuestions']),
-      userStatus: ExamUserStatus.fromString(
-        json['userStatus']?.toString() ?? json['status']?.toString(),
-      ),
-      latestScore: _examInt(json['latestScore']),
-      attemptId: json['attemptId']?.toString(),
+      userStatus: effectiveStatus,
+      actionLabel: actionLabel,
+      latestScore: effectiveScore,
+      attemptId: attemptId,
       access: ContentAccess.fromJson(json),
     );
   }
@@ -123,7 +184,9 @@ class ExamQuestion {
           json['questionText']?.toString() ??
           json['prompt']?.toString() ??
           '',
-      imageUrl: json['imageUrl']?.toString(),
+      imageUrl: json['imageUrl']?.toString() ??
+          json['resourceUrl']?.toString() ??
+          json['image']?.toString(),
       options: (rawOptions is List ? rawOptions : const <dynamic>[])
           .map(_examMap)
           .whereType<Map<String, dynamic>>()
@@ -141,6 +204,7 @@ class ExamAttempt {
   final int timeRemainingSeconds;
   final List<ExamQuestion> questions;
   final int? currentQuestionIndex;
+  final String? status;
 
   const ExamAttempt({
     required this.attemptId,
@@ -148,22 +212,89 @@ class ExamAttempt {
     required this.timeRemainingSeconds,
     required this.questions,
     this.currentQuestionIndex,
+    this.status,
   });
 
+  bool get isPaused => status?.toUpperCase() == 'PAUSED';
+  bool get isInProgress => status?.toUpperCase() == 'IN_PROGRESS';
+
   factory ExamAttempt.fromJson(Map<String, dynamic> json) {
+    // Extract examId directly or from nested exam object/string
+    final examObj = _examMap(json['exam']);
+    final examId =
+        json['examId']?.toString() ??
+        examObj?['id']?.toString() ??
+        (json['exam'] is String ? json['exam'] as String : null) ??
+        '';
+
+    // Parse savedAnswers if present (e.g. from resume or start)
+    final savedAnswers = (json['savedAnswers'] as List<dynamic>?) ?? const [];
+    final savedAnswerMap = <String, Map<String, dynamic>>{};
+    for (final a in savedAnswers) {
+      final aMap = _examMap(a);
+      if (aMap != null) {
+        final qId = aMap['questionId']?.toString();
+        if (qId != null && qId.isNotEmpty) {
+          savedAnswerMap[qId] = aMap;
+        }
+      }
+    }
+
     final rawQuestions = json['questions'];
+    final questions = (rawQuestions is List ? rawQuestions : const <dynamic>[])
+        .map(_examMap)
+        .whereType<Map<String, dynamic>>()
+        .map((qMap) {
+          final merged = Map<String, dynamic>.from(qMap);
+          final qId = merged['id']?.toString() ??
+              merged['questionId']?.toString() ??
+              '';
+          if (savedAnswerMap.containsKey(qId)) {
+            final saved = savedAnswerMap[qId]!;
+            merged['selectedOptionId'] ??= saved['selectedOptionId'];
+            if (merged['isFlagged'] == null && saved['isFlagged'] != null) {
+              merged['isFlagged'] = saved['isFlagged'];
+            }
+          }
+          return ExamQuestion.fromJson(merged);
+        })
+        .toList();
+
     return ExamAttempt(
       attemptId: json['attemptId']?.toString() ?? json['id']?.toString() ?? '',
-      examId: json['examId']?.toString() ?? json['exam']?.toString() ?? '',
+      examId: examId,
       timeRemainingSeconds: _examInt(json['timeRemainingSeconds']) ?? 0,
       currentQuestionIndex:
           _examInt(json['currentQuestionIndex']) ??
           _examInt(json['lastQuestionIndex']),
-      questions: (rawQuestions is List ? rawQuestions : const <dynamic>[])
-          .map(_examMap)
-          .whereType<Map<String, dynamic>>()
-          .map(ExamQuestion.fromJson)
-          .toList(),
+      status: json['status']?.toString(),
+      questions: questions,
+    );
+  }
+}
+
+class AttemptStateResponse {
+  final String message;
+  final String attemptId;
+  final String status;
+  final int timeRemainingSeconds;
+
+  const AttemptStateResponse({
+    required this.message,
+    required this.attemptId,
+    required this.status,
+    required this.timeRemainingSeconds,
+  });
+
+  bool get isPaused => status.toUpperCase() == 'PAUSED';
+  bool get isInProgress => status.toUpperCase() == 'IN_PROGRESS';
+
+  factory AttemptStateResponse.fromJson(Map<String, dynamic> json) {
+    return AttemptStateResponse(
+      message: json['message']?.toString() ?? '',
+      attemptId: json['attemptId']?.toString() ?? json['id']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'IN_PROGRESS',
+      timeRemainingSeconds: _examInt(json['timeRemainingSeconds']) ?? 0,
     );
   }
 }
@@ -199,6 +330,7 @@ class ExamQuestionReviewItem {
   final String questionId;
   final int? order;
   final String questionText;
+  final String? imageUrl;
   final String? selectedOptionId;
   final String? selectedOptionText;
   final String? selectedOptionLabel;
@@ -212,6 +344,7 @@ class ExamQuestionReviewItem {
     required this.questionId,
     this.order,
     required this.questionText,
+    this.imageUrl,
     this.selectedOptionId,
     this.selectedOptionText,
     this.selectedOptionLabel,
@@ -246,16 +379,31 @@ class ExamQuestionReviewItem {
         json['prompt'] as String? ??
         '';
 
+    final imageUrl = json['resourceUrl'] as String? ??
+        json['imageUrl'] as String? ??
+        json['image'] as String? ??
+        qObj?['resourceUrl'] as String? ??
+        qObj?['imageUrl'] as String? ??
+        qObj?['image'] as String?;
+
     String? selectedOptId =
         json['selectedOptionId'] as String? ?? json['userOptionId'] as String?;
-    String? selectedOptText =
-        json['selectedOptionText'] as String? ??
+    String? selectedOptText = json['selectedOptionText'] as String? ??
         json['userOptionText'] as String?;
     String? selectedOptLabel =
         json['selectedOptionLabel'] as String? ??
         json['userOptionLabel'] as String?;
 
-    if (json['selectedOption'] is Map) {
+    // Check userAnswer object (OpenAPI contract)
+    if (json['userAnswer'] is Map) {
+      final uaRaw = json['userAnswer'] as Map;
+      final ua = uaRaw is Map<String, dynamic>
+          ? uaRaw
+          : uaRaw.map((k, v) => MapEntry(k.toString(), v));
+      selectedOptId ??= ua['selectedOptionId'] as String? ?? ua['id'] as String?;
+      selectedOptText ??= ua['selectedOptionText'] as String? ?? ua['text'] as String?;
+      selectedOptLabel ??= ua['label'] as String?;
+    } else if (json['selectedOption'] is Map) {
       final soRaw = json['selectedOption'] as Map;
       final so = soRaw is Map<String, dynamic>
           ? soRaw
@@ -273,13 +421,29 @@ class ExamQuestionReviewItem {
       selectedOptLabel ??= uo['label'] as String?;
     }
 
-    String? correctOptId = json['correctOptionId'] as String?;
+    String? correctOptId = json['correctOptionId'] as String? ??
+        qObj?['correctOptionId'] as String?;
     String? correctOptText =
         json['correctOptionText'] as String? ??
         json['correctAnswer'] as String? ??
         json['answer'] as String? ??
         json['correct_answer'] as String?;
     String? correctOptLabel = json['correctOptionLabel'] as String?;
+
+    // Check correctAnswer object (OpenAPI contract)
+    if (json['correctAnswer'] is Map) {
+      final caRaw = json['correctAnswer'] as Map;
+      final ca = caRaw is Map<String, dynamic>
+          ? caRaw
+          : caRaw.map((k, v) => MapEntry(k.toString(), v));
+      correctOptId ??= ca['optionId'] as String? ?? ca['id'] as String?;
+      correctOptText ??= ca['text'] as String? ?? ca['correctAnswer'] as String?;
+      correctOptLabel ??= ca['label'] as String?;
+    } else if (json['correctAnswer'] is String) {
+      correctOptText ??= json['correctAnswer'] as String;
+    } else if (json['answer'] is String) {
+      correctOptText ??= json['answer'] as String;
+    }
 
     if (json['correctOption'] is Map) {
       final coRaw = json['correctOption'] as Map;
@@ -322,10 +486,12 @@ class ExamQuestionReviewItem {
     // Robust evaluation of correctness across all possible API conventions
     final dynamic rawCorrect =
         json['isCorrect'] ??
+        json['wasCorrect'] ??
         json['is_correct'] ??
         json['correct'] ??
         json['isAnswerCorrect'] ??
         qObj?['isCorrect'] ??
+        qObj?['wasCorrect'] ??
         qObj?['is_correct'] ??
         qObj?['correct'];
 
@@ -401,6 +567,7 @@ class ExamQuestionReviewItem {
       questionId: questionId,
       order: order,
       questionText: questionText,
+      imageUrl: imageUrl,
       selectedOptionId: selectedOptId,
       selectedOptionText: selectedOptText,
       selectedOptionLabel: selectedOptLabel,
@@ -416,6 +583,7 @@ class ExamQuestionReviewItem {
 
 class ExamResultReview {
   final String attemptId;
+  final String? examId;
   final String? examTitle;
   final String? category;
   final int score;
@@ -423,11 +591,17 @@ class ExamResultReview {
   final double accuracy;
   final int timeSpentSeconds;
   final int? totalDurationSeconds;
+  final bool? passed;
+  final int? correctAnswers;
+  final int? incorrectAnswers;
+  final int? maxScore;
+  final DateTime? startedAt;
   final DateTime? submittedAt;
   final List<ExamQuestionReviewItem> questions;
 
   const ExamResultReview({
     required this.attemptId,
+    this.examId,
     this.examTitle,
     this.category,
     required this.score,
@@ -435,6 +609,11 @@ class ExamResultReview {
     required this.accuracy,
     required this.timeSpentSeconds,
     this.totalDurationSeconds,
+    this.passed,
+    this.correctAnswers,
+    this.incorrectAnswers,
+    this.maxScore,
+    this.startedAt,
     this.submittedAt,
     this.questions = const [],
   });
@@ -484,15 +663,62 @@ class ExamResultReview {
         )
         .toList();
 
-    final score = target['score'] as int? ?? 0;
-    final totalQuestions =
-        target['totalQuestions'] as int? ??
+    final examMap = target['exam'] is Map
+        ? target['exam'] as Map
+        : (json['exam'] is Map ? json['exam'] as Map : null);
+    final subjectMap = examMap?['subject'] is Map ? examMap!['subject'] as Map : null;
+
+    final examId = target['examId'] as String? ??
+        examMap?['id'] as String? ??
+        json['examId'] as String?;
+
+    final examTitle = target['examTitle'] as String? ??
+        target['title'] as String? ??
+        examMap?['title'] as String? ??
+        json['title'] as String?;
+
+    final category = target['category'] as String? ??
+        target['subject'] as String? ??
+        subjectMap?['name'] as String? ??
+        json['category'] as String?;
+
+    final correctAnswers = target['correctAnswers'] as int? ??
+        json['correctAnswers'] as int?;
+    final incorrectAnswers = target['incorrectAnswers'] as int? ??
+        json['incorrectAnswers'] as int?;
+    final maxScore = target['maxScore'] as int? ??
+        json['maxScore'] as int?;
+
+    final score = target['score'] as int? ??
+        correctAnswers ??
+        0;
+
+    final totalQuestions = target['totalQuestions'] as int? ??
+        maxScore ??
         (parsedQuestions.isNotEmpty ? parsedQuestions.length : 0);
 
-    double accuracy = (target['accuracy'] as num?)?.toDouble() ?? 0.0;
+    double accuracy = (target['accuracy'] as num?)?.toDouble() ??
+        (target['accuracyPercentage'] as num?)?.toDouble() ??
+        (json['accuracy'] as num?)?.toDouble() ??
+        (json['accuracyPercentage'] as num?)?.toDouble() ??
+        0.0;
     if (accuracy == 0.0 && totalQuestions > 0 && score > 0) {
       accuracy = (score / totalQuestions) * 100.0;
     }
+
+    final passed = target['passed'] as bool? ?? json['passed'] as bool?;
+
+    final startedAt = target['startedAt'] != null
+        ? DateTime.tryParse(target['startedAt'] as String)
+        : (json['startedAt'] != null
+            ? DateTime.tryParse(json['startedAt'] as String)
+            : null);
+
+    final submittedAt = target['submittedAt'] != null
+        ? DateTime.tryParse(target['submittedAt'] as String)
+        : (json['submittedAt'] != null
+            ? DateTime.tryParse(json['submittedAt'] as String)
+            : null);
 
     return ExamResultReview(
       attemptId:
@@ -500,14 +726,9 @@ class ExamResultReview {
           target['id'] as String? ??
           json['attemptId'] as String? ??
           '',
-      examTitle:
-          target['examTitle'] as String? ??
-          target['title'] as String? ??
-          json['title'] as String?,
-      category:
-          target['category'] as String? ??
-          target['subject'] as String? ??
-          json['category'] as String?,
+      examId: examId,
+      examTitle: examTitle,
+      category: category,
       score: score,
       totalQuestions: totalQuestions,
       accuracy: accuracy,
@@ -515,15 +736,19 @@ class ExamResultReview {
       totalDurationSeconds:
           target['totalDurationSeconds'] as int? ??
           target['durationSeconds'] as int?,
-      submittedAt: target['submittedAt'] != null
-          ? DateTime.tryParse(target['submittedAt'] as String)
-          : null,
+      passed: passed,
+      correctAnswers: correctAnswers,
+      incorrectAnswers: incorrectAnswers,
+      maxScore: maxScore,
+      startedAt: startedAt,
+      submittedAt: submittedAt,
       questions: parsedQuestions,
     );
   }
 
   ExamResultReview copyWith({
     String? attemptId,
+    String? examId,
     String? examTitle,
     String? category,
     int? score,
@@ -531,11 +756,17 @@ class ExamResultReview {
     double? accuracy,
     int? timeSpentSeconds,
     int? totalDurationSeconds,
+    bool? passed,
+    int? correctAnswers,
+    int? incorrectAnswers,
+    int? maxScore,
+    DateTime? startedAt,
     DateTime? submittedAt,
     List<ExamQuestionReviewItem>? questions,
   }) {
     return ExamResultReview(
       attemptId: attemptId ?? this.attemptId,
+      examId: examId ?? this.examId,
       examTitle: examTitle ?? this.examTitle,
       category: category ?? this.category,
       score: score ?? this.score,
@@ -543,6 +774,11 @@ class ExamResultReview {
       accuracy: accuracy ?? this.accuracy,
       timeSpentSeconds: timeSpentSeconds ?? this.timeSpentSeconds,
       totalDurationSeconds: totalDurationSeconds ?? this.totalDurationSeconds,
+      passed: passed ?? this.passed,
+      correctAnswers: correctAnswers ?? this.correctAnswers,
+      incorrectAnswers: incorrectAnswers ?? this.incorrectAnswers,
+      maxScore: maxScore ?? this.maxScore,
+      startedAt: startedAt ?? this.startedAt,
       submittedAt: submittedAt ?? this.submittedAt,
       questions: questions ?? this.questions,
     );

@@ -22,7 +22,9 @@ import '../../features/grades/screens/subject_exams_screen.dart';
 import '../../features/grades/screens/bookmarks_screen.dart';
 import '../../features/grades/widgets/grade_screen_shell.dart';
 import '../../features/grades/widgets/intro_overlay/dashboard_intro_overlay.dart';
+import '../../features/profile/screens/edit_profile_screen.dart';
 import '../../features/profile/screens/profile_screen.dart';
+import '../../features/payments/screens/payments_screen.dart';
 import '../../features/grades/screens/high_school_notes_screen.dart';
 import '../../features/grades/screens/note_detail_screen.dart';
 import '../../features/grades/screens/lesson_detail_screen.dart';
@@ -177,6 +179,21 @@ class AppRouter {
           ),
         ],
       ),
+      // ── Profile Edit & Payments ────────────────────────────────
+      GoRoute(
+        path: RouteNames.editProfile,
+        name: 'editProfile',
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.payments,
+        name: 'payments',
+        builder: (context, state) {
+          final tabParam = state.uri.queryParameters['tab'];
+          final initialTab = int.tryParse(tabParam ?? '0') ?? 0;
+          return PaymentsScreen(initialTabIndex: initialTab);
+        },
+      ),
       // ── DEV ONLY: Animation preview ────────────────────────────
       GoRoute(
         path: RouteNames.animationPreview,
@@ -301,12 +318,14 @@ class AppRouter {
         builder: (context, state) {
           final attemptId = state.uri.queryParameters['attemptId'] ?? '';
           final title = state.uri.queryParameters['title'] ?? 'National Exam';
+          final extra = state.extra;
+          final examId = state.uri.queryParameters['examId'] ??
+              (extra is Map<String, dynamic> ? extra['examId'] as String? : null);
           // Unpack rich data passed via context.pushReplacement(..., extra: {...})
           // so the result screen can render immediately without an extra network call.
           ExamResultReview? review;
           List<ExamQuestion>? questions;
           Map<String, String>? answers;
-          final extra = state.extra;
           if (extra is Map<String, dynamic>) {
             if (extra['review'] is ExamResultReview) {
               review = extra['review'] as ExamResultReview;
@@ -321,6 +340,7 @@ class AppRouter {
           return NationalExamResultScreen(
             attemptId: attemptId,
             title: title,
+            examId: examId,
             initialReview: review,
             fallbackQuestions: questions,
             fallbackAnswers: answers,

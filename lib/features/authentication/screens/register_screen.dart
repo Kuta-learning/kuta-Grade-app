@@ -8,6 +8,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
 import '../widgets/animated_auth_background.dart';
@@ -101,22 +102,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 SafeArea(
                   child: Center(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(
+                      padding: ResponsiveLayout.symmetric(
+                        context,
                         horizontal: AppSpacing.space4,
-                        vertical: AppSpacing.space8 + AppSpacing.space4, // 48px
+                        vertical: AppSpacing.space8 + AppSpacing.space4,
                       ),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 358),
+                        constraints: BoxConstraints(
+                          // Forms stay comfortably narrow on tablets instead of
+                          // stretching across the full viewport.
+                          maxWidth: ResponsiveLayout.contentMaxWidth(
+                            context,
+                            phone: 358.0,
+                            tablet: 460.0,
+                          ),
+                        ),
                         child: Container(
                           decoration: BoxDecoration(
                             color: AppColors.surfaceWhite.withValues(
                               alpha: 0.95,
                             ),
-                            borderRadius: BorderRadius.circular(24.0),
+                            borderRadius: BorderRadius.circular(
+                              ResponsiveLayout.size(context, 24.0),
+                            ),
                             border: Border.all(color: AppColors.borderVariant),
                             boxShadow: AppElevation.elevationLg,
                           ),
-                          padding: AppSpacing.p6, // 24px padding
+                          padding: ResponsiveLayout.all(
+                            context,
+                            AppSpacing.space6,
+                          ),
                           child: Form(
                             key: _formKey,
                             child: Column(
@@ -127,23 +142,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 Text(
                                   'Create your account',
                                   textAlign: TextAlign.center,
-                                  style: AppTypography.headlineLg.copyWith(
-                                    color: AppColors.textPrimary,
-                                  ),
+                                  style: AppTypography.headlineLg
+                                      .copyWith(
+                                        color: AppColors.textPrimary,
+                                      )
+                                      .responsive(context),
                                 ),
-                                const SizedBox(height: 4),
+                                ResponsiveLayout.vGap(context, 4),
                                 Text(
                                   'Continue your journey to mastery',
                                   textAlign: TextAlign.center,
-                                  style: AppTypography.bodyLg.copyWith(
-                                    color: AppColors.authBrown,
-                                  ),
+                                  style: AppTypography.bodyLg
+                                      .copyWith(
+                                        color: AppColors.authBrown,
+                                      )
+                                      .responsive(context),
                                 ),
 
-                                AppSpacing.vGap6, // 24px gap
+                                ResponsiveLayout.vGap(
+                                  context,
+                                  AppSpacing.space6,
+                                ),
                                 // --- Field 1: Full Name ---
                                 _buildLabel('Full Name'),
-                                const SizedBox(height: 4),
+                                ResponsiveLayout.vGap(context, 4),
                                 _buildTextInput(
                                   controller: _nameController,
                                   hintText: 'John Doe',
@@ -170,10 +192,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   },
                                 ),
 
-                                AppSpacing.vGap4, // 16px gap
+                                ResponsiveLayout.vGap(
+                                  context,
+                                  AppSpacing.space4,
+                                ),
                                 // --- Field 2: Email Address ---
                                 _buildLabel('Email Address'),
-                                const SizedBox(height: 4),
+                                ResponsiveLayout.vGap(context, 4),
                                 _buildTextInput(
                                   controller: _emailController,
                                   hintText: 'student@example.com',
@@ -193,28 +218,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   },
                                 ),
 
-                                AppSpacing.vGap4, // 16px gap
+                                ResponsiveLayout.vGap(
+                                  context,
+                                  AppSpacing.space4,
+                                ),
                                 // --- Field 4: Password ---
                                 _buildLabel('Password'),
-                                const SizedBox(height: 4),
+                                ResponsiveLayout.vGap(context, 4),
                                 _buildPasswordInput(),
-                                const SizedBox(height: 4),
+                                ResponsiveLayout.vGap(context, 4),
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(
+                                  padding: ResponsiveLayout.symmetric(
+                                    context,
                                     horizontal: AppSpacing.space1,
                                   ),
                                   child: Text(
                                     'Minimum 8 characters with a mix of letters and numbers.',
-                                    style: AppTypography.captionSm,
+                                    style: AppTypography.captionSm.responsive(
+                                      context,
+                                    ),
                                   ),
                                 ),
 
-                                const SizedBox(height: 28),
+                                ResponsiveLayout.vGap(context, 28),
 
                                 // --- CTA: Sign Up Button ---
                                 _buildSignUpButton(isLoading: isLoading),
 
-                                const SizedBox(height: 16),
+                                ResponsiveLayout.vGap(context, 16),
 
                                 // --- Divider between Sign Up and Google ---
                                 Row(
@@ -227,15 +258,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       ),
                                     ),
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(
+                                      padding: ResponsiveLayout.symmetric(
+                                        context,
                                         horizontal: AppSpacing.space4,
                                       ),
                                       child: Text(
                                         'or',
                                         style: AppTypography.labelMdMedium
                                             .copyWith(
-                                              color: AppColors.inputPlaceholder,
-                                            ),
+                                              color: AppColors
+                                                  .inputPlaceholder,
+                                            )
+                                            .responsive(context),
                                       ),
                                     ),
                                     const Expanded(
@@ -248,12 +282,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   ],
                                 ),
 
-                                const SizedBox(height: 16),
+                                ResponsiveLayout.vGap(context, 16),
 
                                 // --- Sign Up with Google Button ---
                                 _buildGoogleSignUpButton(isLoading: isLoading),
 
-                                AppSpacing.vGap6, // 24px gap
+                                ResponsiveLayout.vGap(
+                                  context,
+                                  AppSpacing.space6,
+                                ),
                                 // --- Footer: Divider, Login Link & Trust Badge ---
                                 const Divider(
                                   color: AppColors.borderVariant,
@@ -261,58 +298,76 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   thickness: 1,
                                 ),
 
-                                AppSpacing.vGap6, // 24px gap
+                                ResponsiveLayout.vGap(
+                                  context,
+                                  AppSpacing.space6,
+                                ),
                                 // Already have an account? Login Screen
                                 Wrap(
                                   alignment: WrapAlignment.center,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  crossAxisAlignment:
+                                      WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       'Already have an account? ',
                                       style: AppTypography.labelMdMedium
-                                          .copyWith(color: AppColors.authBrown),
+                                          .copyWith(
+                                            color: AppColors.authBrown,
+                                          )
+                                          .responsive(context),
                                     ),
                                     GestureDetector(
                                       onTap: () =>
                                           context.push(RouteNames.login),
                                       child: Text(
                                         'Login',
-                                        style: AppTypography.labelMdSemiBold,
+                                        style: AppTypography
+                                            .labelMdSemiBold
+                                            .responsive(context),
                                       ),
                                     ),
                                   ],
                                 ),
 
-                                AppSpacing.vGap4, // 16px gap
+                                ResponsiveLayout.vGap(
+                                  context,
+                                  AppSpacing.space4,
+                                ),
                                 // SAFE & SECURE Badge
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Flexible(
-                                      child: Container(
-                                        width: 32,
-                                        height: 1,
-                                        color: AppColors.borderVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      'SAFE & SECURE',
-                                      style: AppTypography.captionBold.copyWith(
-                                        color: AppColors.authBrown.withValues(
-                                          alpha: 0.4,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: ResponsiveLayout.size(
+                                          context,
+                                          32.0,
                                         ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Flexible(
-                                      child: Container(
-                                        width: 32,
                                         height: 1,
                                         color: AppColors.borderVariant,
                                       ),
-                                    ),
-                                  ],
+                                      ResponsiveLayout.hGap(context, 12.0),
+                                      Text(
+                                        'SAFE & SECURE',
+                                        style: AppTypography.captionBold
+                                            .copyWith(
+                                              color: AppColors.authBrown
+                                                  .withValues(alpha: 0.4),
+                                            )
+                                            .responsive(context),
+                                      ),
+                                      ResponsiveLayout.hGap(context, 12.0),
+                                      Container(
+                                        width: ResponsiveLayout.size(
+                                          context,
+                                          32.0,
+                                        ),
+                                        height: 1,
+                                        color: AppColors.borderVariant,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -332,10 +387,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget _buildLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.space1),
+      padding: ResponsiveLayout.symmetric(
+        context,
+        horizontal: AppSpacing.space1,
+      ),
       child: Text(
         text,
-        style: AppTypography.labelMd.copyWith(color: AppColors.authBrown),
+        style: AppTypography.labelMd
+            .copyWith(color: AppColors.authBrown)
+            .responsive(context),
       ),
     );
   }
@@ -347,24 +407,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
     TextInputType keyboardType = TextInputType.text,
     String? Function(String?)? validator,
   }) {
+    final iconSize = ResponsiveLayout.size(context, 20.0, min: 18.0);
+
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
       validator: validator,
-      style: AppTypography.bodyXl,
+      style: AppTypography.bodyXl.responsive(context),
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.inputFill,
         hintText: hintText,
-        hintStyle: AppTypography.bodyXl.copyWith(
-          color: AppColors.inputPlaceholder,
-        ),
+        hintStyle: AppTypography.bodyXl
+            .copyWith(
+              color: AppColors.inputPlaceholder,
+            )
+            .responsive(context),
         prefixIcon: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Icon(prefixIcon, color: AppColors.authIconBrown, size: 20),
+          padding: EdgeInsets.symmetric(
+            horizontal: ResponsiveLayout.size(context, 12.0),
+          ),
+          child: Icon(
+            prefixIcon,
+            color: AppColors.authIconBrown,
+            size: iconSize,
+          ),
         ),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 40,
+        prefixIconConstraints: BoxConstraints(
+          minWidth: ResponsiveLayout.size(context, 40.0, min: 36.0),
           minHeight: 20,
         ),
         border: OutlineInputBorder(
@@ -387,15 +457,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
           borderRadius: AppRadius.roundedLg,
           borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: ResponsiveLayout.size(context, 16.0),
+          vertical: ResponsiveLayout.size(context, 14.0, min: 12.0),
         ),
       ),
     );
   }
 
   Widget _buildPasswordInput() {
+    final iconSize = ResponsiveLayout.size(context, 20.0, min: 18.0);
+
     return TextFormField(
       controller: _passwordController,
       obscureText: _obscurePassword,
@@ -414,27 +486,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
         }
         return null;
       },
-      style: AppTypography.bodyXl,
+      style: AppTypography.bodyXl.responsive(context),
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.inputFill,
         hintText: '••••••••',
-        hintStyle: AppTypography.bodyXl.copyWith(
-          color: AppColors.inputPlaceholder,
+        hintStyle: AppTypography.bodyXl
+            .copyWith(
+              color: AppColors.inputPlaceholder,
+            )
+            .responsive(context),
+        prefixIcon: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: ResponsiveLayout.size(context, 12.0),
+          ),
+          child: Icon(
+            AppIcons.lock,
+            color: AppColors.authIconBrown,
+            size: iconSize,
+          ),
         ),
-        prefixIcon: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Icon(AppIcons.lock, color: AppColors.authIconBrown, size: 20),
-        ),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 40,
+        prefixIconConstraints: BoxConstraints(
+          minWidth: ResponsiveLayout.size(context, 40.0, min: 36.0),
           minHeight: 20,
         ),
         suffixIcon: IconButton(
           icon: Icon(
             _obscurePassword ? AppIcons.visibility : AppIcons.visibilityOff,
             color: AppColors.authBrown,
-            size: 20,
+            size: iconSize,
           ),
           onPressed: () {
             setState(() {
@@ -462,22 +542,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
           borderRadius: AppRadius.roundedLg,
           borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: ResponsiveLayout.size(context, 16.0),
+          vertical: ResponsiveLayout.size(context, 14.0, min: 12.0),
         ),
       ),
     );
   }
 
   Widget _buildSignUpButton({bool isLoading = false}) {
+    final buttonHeight = ResponsiveLayout.size(context, 52.0, min: 48.0);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: isLoading ? null : _handleSignUp,
         borderRadius: BorderRadius.circular(9999),
         child: Ink(
-          height: 52,
+          height: buttonHeight,
           decoration: BoxDecoration(
             color: isLoading
                 ? AppColors.orange500.withValues(alpha: 0.7)
@@ -495,22 +577,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       color: AppColors.surfaceWhite,
                     ),
                   )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Sign Up',
-                        style: AppTypography.labelMd.copyWith(
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Sign Up',
+                          style: AppTypography.labelMd
+                              .copyWith(
+                                color: AppColors.surfaceWhite,
+                              )
+                              .responsive(context),
+                        ),
+                        ResponsiveLayout.hGap(context, 8.0),
+                        Icon(
+                          AppIcons.arrowForward,
+                          size: ResponsiveLayout.size(
+                            context,
+                            16.0,
+                            min: 15.0,
+                          ),
                           color: AppColors.surfaceWhite,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        AppIcons.arrowForward,
-                        size: 16,
-                        color: AppColors.surfaceWhite,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
           ),
         ),
@@ -519,6 +610,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _buildGoogleSignUpButton({required bool isLoading}) {
+    final buttonHeight = ResponsiveLayout.size(context, 52.0, min: 48.0);
+    final googleIconSize = ResponsiveLayout.size(context, 20.0, min: 18.0);
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -529,20 +623,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   .add(const GoogleSignInRequested()),
         borderRadius: BorderRadius.circular(9999),
         child: Ink(
-          height: 52,
+          height: buttonHeight,
           decoration: BoxDecoration(
             color: AppColors.surfaceWhite,
             borderRadius: BorderRadius.circular(9999),
             border: Border.all(color: AppColors.borderVariant, width: 1),
             boxShadow: AppElevation.elevation1,
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SvgPicture.asset(AppIcons.googleSvg, width: 20, height: 20),
-              const SizedBox(width: 10),
-              Text('Sign up with Google', style: AppTypography.labelMd),
-            ],
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SvgPicture.asset(
+                    AppIcons.googleSvg,
+                    width: googleIconSize,
+                    height: googleIconSize,
+                  ),
+                  ResponsiveLayout.hGap(context, 10.0),
+                  Text(
+                    'Sign up with Google',
+                    style: AppTypography.labelMd.responsive(context),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

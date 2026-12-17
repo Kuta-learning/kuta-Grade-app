@@ -1,10 +1,12 @@
 import 'package:dio/dio.dart';
 
+import '../../../core/constants/grade_level.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../authentication/models/user_model.dart';
 import '../models/profile_model.dart';
 import 'profile_service.dart';
 
@@ -63,12 +65,20 @@ class ApiProfileService implements ProfileService {
   @override
   Future<ProfileModel> updateProfile(ProfileModel profile) async {
     try {
+      final body = <String, dynamic>{
+        'name': profile.fullName.trim(),
+        if (profile.avatarUrl != null && profile.avatarUrl!.trim().isNotEmpty)
+          'avatarUrl': profile.avatarUrl!.trim(),
+        if (profile.gradeLevel != null)
+          'gradeLevel': profile.gradeLevel!.numericValue,
+        if (profile.gradeLevel == GradeLevel.grade12 &&
+            profile.academicStream != null)
+          'stream': profile.academicStream!.name.toUpperCase(),
+      };
+
       final response = await _apiClient.client.put(
         ApiEndpoints.profile,
-        data: {
-          'name': profile.fullName.trim(),
-          if (profile.avatarUrl != null) 'avatarUrl': profile.avatarUrl,
-        },
+        data: body,
       );
 
       final profileMap = ApiResponse.resourceMap(
@@ -80,8 +90,20 @@ class ApiProfileService implements ProfileService {
       }
       final updated = ProfileModel.fromJson(profileMap);
 
-      await _cacheProfile(updated);
-      return updated;
+      // Preserve fields from the submitted model if backend omits any in response.
+      final merged = updated.copyWith(
+        fullName: updated.fullName.isNotEmpty
+            ? updated.fullName
+            : profile.fullName.trim(),
+        email: updated.email.isNotEmpty ? updated.email : profile.email,
+        gradeLevel: updated.gradeLevel ?? profile.gradeLevel,
+        academicStream: updated.academicStream ?? profile.academicStream,
+        avatarUrl: updated.avatarUrl ?? profile.avatarUrl,
+      );
+
+      await _cacheProfile(merged);
+      await _syncAuthUser(merged);
+      return merged;
     } on DioException catch (e) {
       final message =
           _extractErrorMessage(e) ?? 'Failed to update your profile.';
@@ -91,6 +113,70 @@ class ApiProfileService implements ProfileService {
         e is ProfileException ? e.message : 'An unexpected error occurred.',
       );
     }
+  }
+
+  @override
+  Future<String> requestChangePasswordOtp() async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.requestChangePasswordOtp,
+      );
+      if (response.data is Map<String, dynamic>) {
+        final msg = response.data['message'] as String?;
+        if (msg != null && msg.isNotEmpty) return msg;
+      }
+      return 'Verification OTP sent to your email.';
+    } on DioException catch (e) {
+      throw ProfileException(
+        _extractErrorMessage(e) ?? 'Failed to send verification OTP.',
+        code: 'change_password_otp_failed',
+      );
+    }
+  }
+
+  @override
+  Future<String> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String otp,
+  }) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.changePassword,
+        data: {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+          'otp': otp.trim(),
+        },
+      );
+      if (response.data is Map<String, dynamic>) {
+        final msg = response.data['message'] as String?;
+        if (msg != null && msg.isNotEmpty) return msg;
+      }
+      return 'Password changed successfully.';
+    } on DioException catch (e) {
+      throw ProfileException(
+        _extractErrorMessage(e) ?? 'Failed to change password.',
+        code: 'change_password_failed',
+      );
+    }
+  }
+
+  Future<void> _syncAuthUser(ProfileModel profile) async {
+    try {
+      final rawUser = await _storage.getString(StorageKeys.authUser);
+      final existing = UserModel.fromJsonString(rawUser);
+      if (existing == null) return;
+      final synced = existing.copyWith(
+        name: profile.fullName,
+        avatarUrl: profile.avatarUrl,
+        gradeLevel: profile.gradeLevel,
+        academicStream: profile.academicStream,
+        onboardingCompleted:
+            profile.gradeLevel != null || existing.onboardingCompleted,
+      );
+      await _storage.setString(StorageKeys.authUser, synced.toJsonString());
+    } catch (_) {}
   }
 
   @override

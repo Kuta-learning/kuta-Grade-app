@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_typography.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../models/profile_model.dart';
 /// Circular avatar with the orange brand ring, soft peach glow, and a
 /// bottom-right pencil edit badge — matching the Figma profile header.
@@ -9,12 +10,14 @@ class ProfileAvatar extends StatelessWidget {
   final ProfileModel? profile;
   final double size;
   final VoidCallback? onEditTapped;
+  final bool showEditBadge;
 
   const ProfileAvatar({
     super.key,
     this.profile,
     this.size = 96,
     this.onEditTapped,
+    this.showEditBadge = true,
   });
 
   String get _initials {
@@ -32,9 +35,9 @@ class ProfileAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     const badgeSize = 30.0;
     const ringWidth = 3.5;
-    final effectiveImageUrl = (profile?.avatarUrl != null && profile!.avatarUrl!.isNotEmpty)
-        ? profile!.avatarUrl!
-        : 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&auto=format&fit=crop';
+    final resolvedAvatar = ApiEndpoints.resolveMediaUrl(profile?.avatarUrl);
+    final effectiveImageUrl = resolvedAvatar ??
+        'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&auto=format&fit=crop';
 
     return SizedBox(
       width: size,
@@ -69,37 +72,38 @@ class ProfileAvatar extends StatelessWidget {
             ),
           ),
           // Pencil edit badge (bottom-right)
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: GestureDetector(
-              onTap: onEditTapped,
-              child: Container(
-                width: badgeSize,
-                height: badgeSize,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF5A2508), // Dark chocolate/bronze from screenshot
-                  border: Border.all(
-                    color: Colors.white,
-                    width: 2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
+          if (showEditBadge)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: GestureDetector(
+                onTap: onEditTapped,
+                child: Container(
+                  width: badgeSize,
+                  height: badgeSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFF5A2508), // Dark chocolate/bronze from screenshot
+                    border: Border.all(
+                      color: Colors.white,
+                      width: 2,
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.edit,
-                  size: 14,
-                  color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.edit,
+                    size: 14,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

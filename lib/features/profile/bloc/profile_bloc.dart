@@ -19,6 +19,10 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<ProfileResetRequested>(_onResetRequested);
   }
 
+  /// Exposes the underlying [ProfileService] for auxiliary profile actions
+  /// such as authenticated password changes.
+  ProfileService get profileService => _profileService;
+
   // ── Load ────────────────────────────────────────────────────────────────
   Future<void> _onLoadRequested(
     ProfileLoadRequested event,

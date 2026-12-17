@@ -12,19 +12,25 @@ import '../../grades/widgets/grade_screen_shell.dart';
 import '../bloc/profile_bloc.dart';
 import '../models/profile_model.dart';
 import '../widgets/profile_action_buttons.dart';
+import '../widgets/profile_activation_code_card.dart';
 import '../widgets/profile_header_card.dart';
 import '../widgets/profile_logout_button.dart';
 import '../widgets/profile_menu_list.dart';
-import '../widgets/profile_stat_cards.dart';
-import '../widgets/subscription_status_card.dart';
+import '../../payments/services/payment_service.dart';
 
-/// Premium profile screen matching Screenshot 1 reference design.
-/// Header, dual performance stat cards, action buttons, subscription status,
-/// support menu, and logout, backed by the 5-item orange capsule navbar from Screenshot 2.
+/// Student Profile screen:
+/// Header, Edit Profile & Payments buttons, School Activation Code entry,
+/// expandable support menu (Payment Methods with Chapa, Help Center, Privacy Policy),
+/// and logout.
 class ProfileScreen extends StatefulWidget {
   final bool showBottomNav;
+  final PaymentService? paymentService;
 
-  const ProfileScreen({super.key, this.showBottomNav = false});
+  const ProfileScreen({
+    super.key,
+    this.showBottomNav = false,
+    this.paymentService,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -161,22 +167,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           ProfileHeaderCard(
             profile: profile,
-            onEditTapped: () => _showComingSoon(context, 'Profile editing'),
+            onEditTapped: () => _openEditProfile(context),
           ),
-          const SizedBox(height: 12),
-          ProfileStatCards(profile: profile),
           const SizedBox(height: 12),
           ProfileActionButtons(
-            onEditProfile: () => _showComingSoon(context, 'Profile editing'),
-            onManageSubscription: () =>
-                _showComingSoon(context, 'Subscription management'),
+            onEditProfile: () => _openEditProfile(context),
+            onPayments: () => _openPayments(context),
           ),
           const SizedBox(height: 12),
-          SubscriptionStatusCard(
-            profile: profile,
-            onChangeSubscription: () =>
-                _showComingSoon(context, 'Subscription management'),
-          ),
+          ProfileActivationCodeCard(paymentService: widget.paymentService),
           const SizedBox(height: 12),
           const ProfileMenuList(),
           const SizedBox(height: 14),
@@ -186,12 +185,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _showComingSoon(BuildContext context, String feature) {
-    AppSnackBar.showInfo(
-      context,
-      '$feature is coming in an upcoming update.',
-      title: 'Coming soon',
-    );
+  void _openEditProfile(BuildContext context) {
+    context.push(RouteNames.editProfile);
+  }
+
+  void _openPayments(BuildContext context) {
+    context.push(RouteNames.payments);
   }
 }
 

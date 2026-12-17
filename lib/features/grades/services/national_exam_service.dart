@@ -240,6 +240,91 @@ class NationalExamService {
     }
   }
 
+  /// 8. POST /national-exams/attempts/{attemptId}/pause
+  /// Stores server-calculated remaining time and pauses the attempt timer.
+  Future<AttemptStateResponse> pauseExamAttempt(
+    String attemptId, {
+    int? timeRemainingSeconds,
+    List<ExamAnswerSubmission>? answers,
+  }) async {
+    try {
+      final hasBody = timeRemainingSeconds != null || answers != null;
+      final response = await _apiClient.client.post(
+        ApiEndpoints.pauseExamAttempt(attemptId),
+        data: hasBody
+            ? {
+                if (timeRemainingSeconds != null)
+                  'timeRemainingSeconds': timeRemainingSeconds,
+                if (answers != null)
+                  'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
+              }
+            : null,
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam'],
+        );
+        if (map != null) return AttemptStateResponse.fromJson(map);
+      }
+      throw Exception('Failed to pause exam attempt');
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(msg ?? 'Failed to pause exam');
+    }
+  }
+
+  /// 9. POST /national-exams/attempts/{attemptId}/resume
+  /// Resumes the attempt timer using the stored remaining time.
+  Future<AttemptStateResponse> resumeExamAttempt(String attemptId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.resumeExamAttempt(attemptId),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam'],
+        );
+        if (map != null) return AttemptStateResponse.fromJson(map);
+      }
+      throw Exception('Failed to resume exam attempt');
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(msg ?? 'Failed to resume exam');
+    }
+  }
+
+  /// 10. POST /national-exams/{examId}/retake
+  /// Creates a new fresh attempt ID with no saved answers and a reset timer.
+  Future<ExamAttempt> retakeExam(String examId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.retakeExam(examId),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam'],
+        );
+        if (map != null) return ExamAttempt.fromJson(map);
+      }
+      throw Exception('Failed to retake exam');
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(msg ?? 'Failed to retake exam');
+    }
+  }
+
   /// GET /national-exams/years
   Future<List<Map<String, dynamic>>> getAvailableYears({
     int? gradeLevel,
@@ -308,44 +393,5 @@ class NationalExamService {
   }
 
   /// POST /national-exams/:examId/retake
-  Future<ExamAttempt> retakeExamAttempt(String examId) async {
-    final response = await _apiClient.client.post(
-      ApiEndpoints.retakeExam(examId),
-    );
-    final map = ApiResponse.resourceMap(
-      response.data,
-      keys: const ['attempt', 'exam'],
-    );
-    if (map == null) throw Exception('Invalid retake response');
-    return ExamAttempt.fromJson(map);
-  }
-
-  /// POST /national-exams/attempts/:attemptId/pause
-  Future<bool> pauseExamAttempt(
-    String attemptId, {
-    required int timeRemainingSeconds,
-    required List<ExamAnswerSubmission> answers,
-  }) async {
-    final response = await _apiClient.client.post(
-      ApiEndpoints.pauseExamAttempt(attemptId),
-      data: {
-        'timeRemainingSeconds': timeRemainingSeconds,
-        'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
-      },
-    );
-    return response.statusCode == 200 || response.statusCode == 201;
-  }
-
-  /// POST /national-exams/attempts/:attemptId/resume
-  Future<ExamAttempt> resumeExamAttempt(String attemptId) async {
-    final response = await _apiClient.client.post(
-      ApiEndpoints.resumeExamAttempt(attemptId),
-    );
-    final map = ApiResponse.resourceMap(
-      response.data,
-      keys: const ['attempt', 'exam'],
-    );
-    if (map == null) throw Exception('Invalid resume response');
-    return ExamAttempt.fromJson(map);
-  }
+  Future<ExamAttempt> retakeExamAttempt(String examId) => retakeExam(examId);
 }

@@ -1,3 +1,4 @@
+import 'package:device_preview/device_preview.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -14,7 +15,9 @@ import 'features/profile/bloc/profile_bloc.dart';
 import 'features/profile/services/api_profile_service.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // DevicePreview installs its own WidgetsBinding (a drop-in replacement for
+  // WidgetsFlutterBinding) so it runs first and enables simulation in DevTools.
+  DevicePreview.enable();
   debugPrint('[KUTA] WidgetsBinding initialized');
 
   // Load environment configuration (API base URL, OAuth client IDs, …).

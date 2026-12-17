@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/storage/shared_prefs_storage.dart';
+import '../../../core/storage/storage_keys.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
@@ -14,7 +16,7 @@ import '../widgets/content_access_badge.dart';
 import '../widgets/grade_screen_shell.dart';
 
 /// Exam status enum indicating student progress for a national exam paper.
-enum ExamPaperStatus { notStarted, inProgress, completed }
+enum ExamPaperStatus { notStarted, inProgress, paused, completed }
 
 /// Unified Subject Exam Papers Screen for all Grades (6, 8, 12).
 /// Displays past official national exam papers matching the exact Figma reference design.
@@ -191,6 +193,9 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       case ExamUserStatus.inProgress:
         status = ExamPaperStatus.inProgress;
         break;
+      case ExamUserStatus.paused:
+        status = ExamPaperStatus.paused;
+        break;
       case ExamUserStatus.submitted:
         status = ExamPaperStatus.completed;
         break;
@@ -210,6 +215,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           ? ''
           : '${paper.totalQuestions} Qs',
       status: status,
+      actionLabel: paper.actionLabel,
       attemptId: paper.attemptId,
       score: paper.latestScore != null
           ? paper.totalQuestions == null
@@ -220,7 +226,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     );
   }
 
-  void _openExamAttempt(_ExamPaperModel paper, {bool preview = false}) {
+  Future<void> _openExamAttempt(_ExamPaperModel paper, {bool preview = false}) async {
     if (paper.id.isEmpty) {
       AppSnackBar.showError(
         context,
@@ -230,7 +236,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     }
 
     if (paper.access.requiresPurchase) {
-      showPurchasePrompt(
+      await showPurchasePrompt(
         context,
         contentTitle: paper.displayTitle,
         access: paper.access,
@@ -238,29 +244,61 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return;
     }
 
-    context.push(
+    await context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(paper.id)}'
       '&title=${Uri.encodeComponent(paper.displayTitle)}'
       '&preview=$preview',
     );
+    if (mounted) {
+      _fetchPapers();
+    }
   }
 
-  void _openExamReview(_ExamPaperModel paper) {
-    final attemptId = paper.attemptId;
+  Future<void> _openExamReview(_ExamPaperModel paper) async {
+    String? attemptId = paper.attemptId;
+
+    if (attemptId == null || attemptId.isEmpty) {
+      // 1. Try local storage for cached latest attempt ID for this exam
+      try {
+        final storage = SharedPrefsStorage.instanceOrNull ??
+            await SharedPrefsStorage.getInstance();
+        attemptId = await storage.getString(
+          StorageKeys.examLatestAttemptId(paper.id),
+        );
+      } catch (_) {}
+    }
+
+    if (attemptId == null || attemptId.isEmpty) {
+      // 2. Query backend to recover attempt ID if available
+      try {
+        final service = NationalExamService();
+        final attempt = await service.startExamAttempt(paper.id);
+        if (attempt.attemptId.isNotEmpty) {
+          attemptId = attempt.attemptId;
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+
     if (attemptId == null || attemptId.isEmpty) {
       AppSnackBar.showError(
         context,
-        'The completed exam review is not available yet.',
+        'The completed exam review is not available yet. Please try refreshing.',
       );
       return;
     }
 
-    context.push(
+    await context.push(
       '${RouteNames.nationalExamResult}'
       '?attemptId=${Uri.encodeComponent(attemptId)}'
-      '&title=${Uri.encodeComponent(paper.displayTitle)}',
+      '&title=${Uri.encodeComponent(paper.displayTitle)}'
+      '&examId=${Uri.encodeComponent(paper.id)}',
     );
+    if (mounted) {
+      _fetchPapers();
+    }
   }
 
   @override
@@ -566,6 +604,50 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           ],
         );
 
+      case ExamPaperStatus.paused:
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 1.5),
+              child: Icon(
+                Icons.pause_circle_outline_rounded,
+                size: 14,
+                color: AppColors.orange500,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: details.isEmpty ? '' : '$details • ',
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                        height: 1.25,
+                      ),
+                    ),
+                    const TextSpan(
+                      text: 'Paused',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.orange500,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+
       case ExamPaperStatus.completed:
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -697,6 +779,10 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
         );
 
       case ExamPaperStatus.inProgress:
+      case ExamPaperStatus.paused:
+        final label = paper.actionLabel?.isNotEmpty == true
+            ? paper.actionLabel!
+            : 'Resume';
         return InkWell(
           onTap: () => _openExamAttempt(paper),
           borderRadius: BorderRadius.circular(20),
@@ -707,7 +793,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              'Resume',
+              label,
               style: const TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
@@ -750,6 +836,7 @@ class _ExamPaperModel {
   final String duration;
   final String questionsCount;
   final ExamPaperStatus status;
+  final String? actionLabel;
   final String? attemptId;
   final String? score;
   final ContentAccess access;
@@ -760,6 +847,7 @@ class _ExamPaperModel {
     required this.duration,
     required this.questionsCount,
     required this.status,
+    this.actionLabel,
     this.attemptId,
     this.score,
     this.access = const ContentAccess.free(),

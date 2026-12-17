@@ -9,7 +9,9 @@ class ApiEndpoints {
 
   /// Backend base URL, loaded from the `API_BASE_URL` environment entry.
   static String get baseUrl {
-    final configured = dotenv.maybeGet('API_BASE_URL')?.trim();
+    final configured = dotenv.isInitialized
+        ? dotenv.maybeGet('API_BASE_URL')?.trim()
+        : null;
     final value = (configured == null || configured.isEmpty)
         ? 'http://23.88.34.41/api'
         : configured;
@@ -20,6 +22,23 @@ class ApiEndpoints {
   /// backend. The API server and media server currently share the same host.
   static String get mediaBaseUrl =>
       '${baseUrl.replaceFirst(RegExp(r'/api$'), '')}/uploads/';
+
+  /// Resolves relative media paths (e.g. `/uploads/avatar.png` or `avatar.png`)
+  /// against the backend origin / [mediaBaseUrl].
+  static String? resolveMediaUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    final trimmed = url.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final hostRoot = baseUrl.replaceFirst(RegExp(r'/api$'), '');
+    if (trimmed.startsWith('/uploads/') || trimmed.startsWith('uploads/')) {
+      final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+      return hostRoot.isEmpty ? path : '$hostRoot$path';
+    }
+    final cleanFile = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed;
+    return '$mediaBaseUrl$cleanFile';
+  }
 
   static const String health = '/health';
 
@@ -32,21 +51,38 @@ class ApiEndpoints {
   static const String onboarding = '/auth/onboarding';
   static const String profile = '/auth/profile';
   static const String googleAuth = '/auth/google';
-  static const String changePasswordRequestOtp =
-      '/auth/change-password/request-otp';
-  static const String changePassword = '/auth/change-password';
 
   // ── Password Management & OTP ─────────────────────────────────────────────
   static const String forgotPassword = '/auth/forgot-password';
   static const String verifyOtp = '/auth/verify-otp';
   static const String resetPassword = '/auth/reset-password';
+  static const String requestChangePasswordOtp =
+      '/auth/change-password/request-otp';
+  static const String changePasswordRequestOtp = requestChangePasswordOtp;
+  static const String changePassword = '/auth/change-password';
 
   // ── National Exams & Exam Simulator ───────────────────────────────────────
   static const String nationalExamsDashboard = '/national-exams/dashboard';
   static const String nationalExamsSubjects = '/national-exams/subjects';
+  static const String nationalExamYears = '/national-exams/years';
+  static const String nationalExamsYears = nationalExamYears;
+  static String nationalExamsByYear(int year) =>
+      '/national-exams/years/$year/exams';
   static String nationalExamsBySubject(String subjectId) =>
       '/national-exams/subjects/$subjectId/exams';
+  static const String nationalExamPurchases = '/national-exams/purchases';
+  static String singleExamPurchase(String examId) =>
+      '/national-exams/$examId/purchases';
+  static String nationalExamPurchase(String examId) =>
+      singleExamPurchase(examId);
   static String startExam(String examId) => '/national-exams/$examId/start';
+  static String retakeExam(String examId) => '/national-exams/$examId/retake';
+  static String pauseExam(String attemptId) =>
+      '/national-exams/attempts/$attemptId/pause';
+  static String pauseExamAttempt(String attemptId) => pauseExam(attemptId);
+  static String resumeExam(String attemptId) =>
+      '/national-exams/attempts/$attemptId/resume';
+  static String resumeExamAttempt(String attemptId) => resumeExam(attemptId);
   static String saveExamProgress(String attemptId) =>
       '/national-exams/attempts/$attemptId/save-progress';
   static String submitExam(String attemptId) =>
@@ -55,15 +91,34 @@ class ApiEndpoints {
       '/national-exams/attempts/$attemptId';
 
   // ── Short Notes & Lessons ──────────────────────────────────────────────────
+  static const String shortNotesPricing = '/short-notes/pricing';
+  static const String shortNotesPurchases = '/short-notes/purchases';
+  static const String shortNotesPurchaseList = shortNotesPurchases;
   static const String shortNotesSubjects = '/short-notes/subjects';
+  static const String shortNotesList = '/short-notes/notes';
   static String shortNotesSubjectDetail(String subjectId) =>
       '/short-notes/subjects/$subjectId';
   static String chapterLessonDetail(String chapterId) =>
       '/short-notes/chapters/$chapterId';
+  static String shortNotesChapterDetail(String chapterId) =>
+      chapterLessonDetail(chapterId);
   static String chapterReadingProgress(String chapterId) =>
       '/short-notes/chapters/$chapterId/progress';
   static String downloadChapterPdf(String chapterId) =>
       '/short-notes/chapters/$chapterId/download';
+
+  // ── Topic Discovery, Recommendations, School Licensing & Media Uploads ────
+  static String studentSubjectTopics(String subjectId) =>
+      '/student/subjects/$subjectId/topics';
+  static const String studentQuestions = '/student/questions';
+  static const String examRecommendations = '/national-exams/recommendations';
+  static const String shortNotesRecommendations =
+      '/short-notes/recommendations';
+  static const String redeemKey = '/student/redeem-key';
+  static const String redeemSchoolKey = redeemKey;
+  static const String uploadLimits = '/upload/limits';
+  static const String upload = '/upload';
+  static const String uploadDownload = '/upload/download';
 
   // ── Grades Courses, Lessons & Quizzes ──────────────────────────────────────
   static String coursesByGrade(dynamic gradeLevel) =>
@@ -122,7 +177,7 @@ class ApiEndpoints {
   ) =>
       '/courses/$courseId/chapters/$chapterId/topics/$topicId/quiz/$quizId/submit';
 
-  // Practice
+  // ── Practice ───────────────────────────────────────────────────────────────
   static const String practiceRandomQuestion = '/practice/random-question';
   static const String verifyPracticeRandomQuestion =
       '/practice/random-question/verify';
@@ -135,44 +190,9 @@ class ApiEndpoints {
       '/practice/attempts/$attemptId/submit';
   static const String practicePreview = '/practice/preview';
 
-  // National exam catalog, purchases, and attempt lifecycle
-  static const String nationalExamsYears = '/national-exams/years';
-  static String nationalExamsByYear(int year) =>
-      '/national-exams/years/$year/exams';
-  static const String nationalExamPurchases = '/national-exams/purchases';
-  static String nationalExamPurchase(String examId) =>
-      '/national-exams/$examId/purchases';
-  static String retakeExam(String examId) => '/national-exams/$examId/retake';
-  static String pauseExamAttempt(String attemptId) =>
-      '/national-exams/attempts/$attemptId/pause';
-  static String resumeExamAttempt(String attemptId) =>
-      '/national-exams/attempts/$attemptId/resume';
-
-  // Short notes catalog, purchases, and filtering
-  static const String shortNotesPricing = '/short-notes/pricing';
-  static const String shortNotesPurchases = '/short-notes/purchases';
-  static const String shortNotesPurchaseList = '/short-notes/purchases';
-  static const String shortNotesList = '/short-notes/notes';
-  static String shortNotesChapterDetail(String chapterId) =>
-      '/short-notes/chapters/$chapterId';
-
-  // Topic discovery and recommendations
-  static String studentSubjectTopics(String subjectId) =>
-      '/student/subjects/$subjectId/topics';
-  static const String studentQuestions = '/student/questions';
-  static const String examRecommendations = '/national-exams/recommendations';
-  static const String shortNotesRecommendations =
-      '/short-notes/recommendations';
-  static const String redeemSchoolKey = '/student/redeem-key';
-
   // ── Bookmarks ─────────────────────────────────────────────────────────────
   static const String bookmarks = '/bookmarks';
   static const String bookmarkToggle = '/bookmarks/toggle';
   static const String bookmarkCheck = '/bookmarks/check';
   static String bookmarkById(String id) => '/bookmarks/$id';
-
-  // Uploads
-  static const String uploadLimits = '/upload/limits';
-  static const String upload = '/upload';
-  static const String uploadDownload = '/upload/download';
 }
