@@ -665,7 +665,7 @@ void main() {
     () {
       dotenv.loadFromString(envString: 'API_BASE_URL=http://23.88.34.41/api');
       expect(ApiEndpoints.baseUrl, 'http://23.88.34.41/api');
-      expect(ApiEndpoints.mediaBaseUrl, 'http://23.88.34.41');
+      expect(ApiEndpoints.mediaBaseUrl, 'http://23.88.34.41/uploads/');
       expect(
         ApiEndpoints.resolveMediaUrl('/uploads/avatar.png'),
         'http://23.88.34.41/uploads/avatar.png',

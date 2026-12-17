@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_endpoints.dart';
+import 'content_access.dart';
 
 /// Helper to resolve relative backend URLs (e.g. /uploads/...) against the API base URL.
 String resolveBackendUrl(String? rawUrl) {
@@ -9,8 +10,10 @@ String resolveBackendUrl(String? rawUrl) {
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     return trimmed;
   }
-  final base =
-      ApiEndpoints.baseUrl.trimRight().replaceAll(RegExp(r'/api$'), '');
+  final base = ApiEndpoints.baseUrl.trimRight().replaceAll(
+    RegExp(r'/api$'),
+    '',
+  );
   final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
   return '$base$path';
 }
@@ -22,6 +25,7 @@ class NoteItem {
   final String content;
   final String? pdfUrl;
   final String? imageUrl;
+  final ContentAccess access;
 
   const NoteItem({
     required this.id,
@@ -29,20 +33,24 @@ class NoteItem {
     required this.content,
     this.pdfUrl,
     this.imageUrl,
+    this.access = const ContentAccess.free(),
   });
 
   factory NoteItem.fromJson(Map<String, dynamic> json) {
-    final rawPdf = json['pdfUrl'] as String? ??
+    final rawPdf =
+        json['pdfUrl'] as String? ??
         json['downloadUrl'] as String? ??
         json['fileUrl'] as String?;
-    final rawImg = json['imageUrl'] as String? ??
+    final rawImg =
+        json['imageUrl'] as String? ??
         json['image'] as String? ??
         json['diagramUrl'] as String?;
 
     return NoteItem(
       id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
       title: json['title'] as String? ?? json['name'] as String? ?? '',
-      content: json['content'] as String? ??
+      content:
+          json['content'] as String? ??
           json['body'] as String? ??
           json['text'] as String? ??
           '',
@@ -52,6 +60,7 @@ class NoteItem {
       imageUrl: rawImg != null && rawImg.isNotEmpty
           ? resolveBackendUrl(rawImg)
           : null,
+      access: ContentAccess.fromJson(json),
     );
   }
 
@@ -61,6 +70,7 @@ class NoteItem {
     'content': content,
     if (pdfUrl != null) 'pdfUrl': pdfUrl,
     if (imageUrl != null) 'imageUrl': imageUrl,
+    if (access.isSpecified) 'access': access.toJson(),
   };
 }
 
@@ -110,6 +120,7 @@ class NoteSubjectItem {
   final String? gradeBadge;
   final int totalChapters;
   final List<int> availableGrades;
+  final ContentAccess access;
 
   const NoteSubjectItem({
     required this.id,
@@ -125,6 +136,7 @@ class NoteSubjectItem {
     this.gradeBadge,
     this.totalChapters = 0,
     this.availableGrades = const [],
+    this.access = const ContentAccess.free(),
   });
 
   factory NoteSubjectItem.fromJson(
@@ -229,11 +241,8 @@ class NoteSubjectItem {
       // High school: build from actual availableGrades returned by backend
       grades = availableGrades
           .map(
-            (g) => NoteGradeOption(
-              name: 'Grade $g',
-              chapters: '',
-              gradeLevel: g,
-            ),
+            (g) =>
+                NoteGradeOption(name: 'Grade $g', chapters: '', gradeLevel: g),
           )
           .toList();
     } else {
@@ -260,6 +269,7 @@ class NoteSubjectItem {
       gradeBadge: gradeBadge,
       totalChapters: totalChapters,
       availableGrades: availableGrades,
+      access: ContentAccess.fromJson(json),
     );
   }
 
@@ -277,6 +287,7 @@ class NoteSubjectItem {
     if (gradeBadge != null) 'gradeBadge': gradeBadge,
     'totalChapters': totalChapters,
     'availableGrades': availableGrades,
+    if (access.isSpecified) 'access': access.toJson(),
   };
 
   String toJsonString() => jsonEncode(toJson());
@@ -306,6 +317,7 @@ class ChapterNoteItem {
   final int? gradeLevel;
   final String? content;
   final List<NoteItem> notes;
+  final ContentAccess access;
 
   const ChapterNoteItem({
     required this.id,
@@ -319,6 +331,7 @@ class ChapterNoteItem {
     this.gradeLevel,
     this.content,
     this.notes = const [],
+    this.access = const ContentAccess.free(),
   });
 
   factory ChapterNoteItem.fromJson(Map<String, dynamic> json) {
@@ -331,7 +344,8 @@ class ChapterNoteItem {
       if (match != null) gradeLevel = int.tryParse(match.group(0)!);
     }
 
-    final rawPdf = json['pdfUrl'] as String? ??
+    final rawPdf =
+        json['pdfUrl'] as String? ??
         json['downloadUrl'] as String? ??
         json['fileUrl'] as String?;
 
@@ -340,7 +354,8 @@ class ChapterNoteItem {
         .map((n) => NoteItem.fromJson(n as Map<String, dynamic>))
         .toList();
 
-    final desc = json['description'] as String? ??
+    final desc =
+        json['description'] as String? ??
         json['subtitle'] as String? ??
         (notes.isNotEmpty ? notes.first.title : '');
 
@@ -367,6 +382,7 @@ class ChapterNoteItem {
       gradeLevel: gradeLevel,
       content: json['content'] as String?,
       notes: notes,
+      access: ContentAccess.fromJson(json),
     );
   }
 
@@ -382,6 +398,7 @@ class ChapterNoteItem {
     if (gradeLevel != null) 'gradeLevel': gradeLevel,
     if (content != null) 'content': content,
     'notes': notes.map((n) => n.toJson()).toList(),
+    if (access.isSpecified) 'access': access.toJson(),
   };
 }
 
@@ -399,6 +416,7 @@ class SubjectNotesDetail {
   final int? selectedGrade;
   final List<int> availableGrades;
   final String? curriculumType;
+  final ContentAccess access;
 
   const SubjectNotesDetail({
     required this.subjectId,
@@ -413,6 +431,7 @@ class SubjectNotesDetail {
     this.selectedGrade,
     this.availableGrades = const [],
     this.curriculumType,
+    this.access = const ContentAccess.free(),
   });
 
   factory SubjectNotesDetail.fromJson(Map<String, dynamic> json) {
@@ -445,7 +464,8 @@ class SubjectNotesDetail {
       if (match != null) selectedGradeInt = int.tryParse(match.group(0)!);
     }
 
-    final availableGrades = (json['availableGrades'] as List<dynamic>?)
+    final availableGrades =
+        (json['availableGrades'] as List<dynamic>?)
             ?.map((e) {
               if (e is num) return e.toInt();
               if (e is String) {
@@ -507,6 +527,7 @@ class SubjectNotesDetail {
       selectedGrade: selectedGradeInt,
       availableGrades: availableGrades,
       curriculumType: curriculumType,
+      access: ContentAccess.fromJson(json),
     );
   }
 
@@ -523,6 +544,7 @@ class SubjectNotesDetail {
     if (selectedGrade != null) 'selectedGrade': selectedGrade,
     'availableGrades': availableGrades,
     if (curriculumType != null) 'curriculumType': curriculumType,
+    if (access.isSpecified) 'access': access.toJson(),
   };
 
   String toJsonString() => jsonEncode(toJson());
@@ -551,7 +573,8 @@ class LessonDiagram {
   String get displaySubtitle => subtitle ?? caption;
 
   factory LessonDiagram.fromJson(Map<String, dynamic> json) {
-    final rawUrl = json['imageAssetOrUrl'] as String? ??
+    final rawUrl =
+        json['imageAssetOrUrl'] as String? ??
         json['imageUrl'] as String? ??
         json['image'] as String? ??
         json['url'] as String? ??
@@ -625,23 +648,22 @@ class LessonResource {
   });
 
   factory LessonResource.fromJson(Map<String, dynamic> json) {
-    final rawUrl = json['downloadUrl'] as String? ??
+    final rawUrl =
+        json['downloadUrl'] as String? ??
         json['url'] as String? ??
         json['pdfUrl'] as String? ??
         json['fileUrl'] as String? ??
         '';
 
     return LessonResource(
-      id: json['id']?.toString() ??
+      id:
+          json['id']?.toString() ??
           json['url']?.toString() ??
           json['name']?.toString() ??
           '',
-      title:
-          json['title'] as String? ?? json['name'] as String? ?? 'Document',
-      fileSize:
-          json['fileSize'] as String? ?? json['size'] as String? ?? 'PDF',
-      fileType:
-          json['fileType'] as String? ?? json['type'] as String? ?? 'PDF',
+      title: json['title'] as String? ?? json['name'] as String? ?? 'Document',
+      fileSize: json['fileSize'] as String? ?? json['size'] as String? ?? 'PDF',
+      fileType: json['fileType'] as String? ?? json['type'] as String? ?? 'PDF',
       downloadUrl: resolveBackendUrl(rawUrl),
     );
   }
@@ -673,6 +695,7 @@ class LessonDetail {
   final String? pdfUrl;
   final String? fileSize;
   final List<NoteItem> notes;
+  final ContentAccess access;
 
   const LessonDetail({
     required this.chapterId,
@@ -691,6 +714,7 @@ class LessonDetail {
     this.pdfUrl,
     this.fileSize,
     this.notes = const [],
+    this.access = const ContentAccess.free(),
   });
 
   factory LessonDetail.fromJson(Map<String, dynamic> json) {
@@ -769,7 +793,8 @@ class LessonDetail {
         .toList();
 
     // Check for top-level image/imageUrl on the chapter
-    final topImage = json['imageUrl'] as String? ??
+    final topImage =
+        json['imageUrl'] as String? ??
         json['image'] as String? ??
         json['diagramUrl'] as String?;
     if (topImage != null && topImage.isNotEmpty) {
@@ -777,7 +802,8 @@ class LessonDetail {
       if (!diagrams.any((d) => d.imageAssetOrUrl == resolvedTop)) {
         diagrams.add(
           LessonDiagram(
-            title: json['chapterTitle'] as String? ??
+            title:
+                json['chapterTitle'] as String? ??
                 json['title'] as String? ??
                 'Diagram',
             imageAssetOrUrl: resolvedTop,
@@ -808,7 +834,8 @@ class LessonDetail {
         .toList();
 
     // Check for chapter-level pdfUrl
-    final rawPdf = json['pdfUrl'] as String? ??
+    final rawPdf =
+        json['pdfUrl'] as String? ??
         json['downloadUrl'] as String? ??
         json['fileUrl'] as String?;
     if (rawPdf != null && rawPdf.isNotEmpty) {
@@ -846,7 +873,8 @@ class LessonDetail {
       }
     }
 
-    final rawFileSize = json['fileSize'] as String? ??
+    final rawFileSize =
+        json['fileSize'] as String? ??
         (resources.isNotEmpty ? resources.first.fileSize : '2.4 MB');
 
     return LessonDetail(
@@ -872,6 +900,7 @@ class LessonDetail {
       pdfUrl: rawPdf != null ? resolveBackendUrl(rawPdf) : null,
       fileSize: rawFileSize,
       notes: parsedNotes,
+      access: ContentAccess.fromJson(json),
     );
   }
 
@@ -892,6 +921,7 @@ class LessonDetail {
     if (pdfUrl != null) 'pdfUrl': pdfUrl,
     if (fileSize != null) 'fileSize': fileSize,
     'notes': notes.map((n) => n.toJson()).toList(),
+    if (access.isSpecified) 'access': access.toJson(),
   };
 
   String toJsonString() => jsonEncode(toJson());

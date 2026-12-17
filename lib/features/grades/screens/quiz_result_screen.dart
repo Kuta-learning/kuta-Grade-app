@@ -10,7 +10,7 @@ import '../../../core/widgets/rive_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/quiz_models.dart';
 
-import '../services/mock_courses_service.dart';
+import '../services/api_courses_service.dart';
 import '../widgets/grade_screen_shell.dart';
 
 /// Screen displaying the result, score, and detailed question review of a quiz attempt.
@@ -48,7 +48,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
       final bloc = context.read<CoursesBloc>();
       bloc.add(LoadQuizReviewEvent(widget.attemptId));
     } catch (_) {
-      MockCoursesService().getQuizAttemptReview(widget.attemptId).then((data) {
+      ApiCoursesService().getQuizAttemptReview(widget.attemptId).then((data) {
         if (mounted) setState(() => _fallbackReview = data);
       });
     }

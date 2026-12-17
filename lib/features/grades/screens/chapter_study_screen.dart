@@ -11,7 +11,7 @@ import '../../../core/widgets/rive_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/course_models.dart';
 
-import '../services/mock_courses_service.dart';
+import '../services/api_courses_service.dart';
 import '../widgets/learning_objectives_card.dart';
 
 /// Screen displaying the lesson content, learning objectives, and completion action.
@@ -61,7 +61,7 @@ class _ChapterStudyScreenState extends State<ChapterStudyScreen> {
         bloc.add(LoadLessonDetail(_activeLessonId));
       }
     } catch (_) {
-      MockCoursesService().getLessonDetails(_activeLessonId).then((data) {
+      ApiCoursesService().getLessonDetails(_activeLessonId).then((data) {
         if (mounted) setState(() => _fallbackLesson = data);
       });
     }

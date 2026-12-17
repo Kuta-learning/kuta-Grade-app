@@ -2,19 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../models/content_access.dart';
 import '../models/note_models.dart';
+import 'content_access_badge.dart';
 
 /// Reusable card displaying an individual chapter note item with Read and Download actions.
 class NoteChapterCard extends StatelessWidget {
   final ChapterNoteItem chapter;
   final VoidCallback onRead;
   final VoidCallback onDownload;
+  final ContentAccess access;
 
   const NoteChapterCard({
     super.key,
     required this.chapter,
     required this.onRead,
     required this.onDownload,
+    this.access = const ContentAccess.free(),
   });
 
   @override
@@ -84,6 +88,8 @@ class NoteChapterCard extends StatelessWidget {
                     ],
                   ),
                 ),
+              const SizedBox(width: 6),
+              ContentAccessBadge(access: access, compact: true),
             ],
           ),
           const SizedBox(height: 10),
@@ -142,8 +148,7 @@ class NoteChapterCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (chapter.pageCount.isNotEmpty &&
-                    chapter.fileSize.isNotEmpty)
+                if (chapter.pageCount.isNotEmpty && chapter.fileSize.isNotEmpty)
                   const SizedBox(width: 12),
                 if (chapter.fileSize.isNotEmpty) ...[
                   const Icon(
@@ -187,7 +192,9 @@ class NoteChapterCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          chapter.isCompleted
+                          access.requiresPurchase
+                              ? Icons.lock_outline_rounded
+                              : chapter.isCompleted
                               ? Icons.check_circle_outline
                               : Icons.menu_book_outlined,
                           size: 14,
@@ -195,7 +202,11 @@ class NoteChapterCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          chapter.isCompleted ? 'Completed' : 'Read',
+                          access.requiresPurchase
+                              ? 'Unlock'
+                              : chapter.isCompleted
+                              ? 'Completed'
+                              : 'Read',
                           style: const TextStyle(
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 12,
@@ -231,7 +242,7 @@ class NoteChapterCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Download',
+                          access.requiresPurchase ? 'Unlock' : 'Download',
                           style: const TextStyle(
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 12,

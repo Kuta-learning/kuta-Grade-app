@@ -4,6 +4,7 @@ import '../../../core/cache/cache_manager.dart';
 import '../../../core/cache/cache_response.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../models/bookmark_model.dart';
 
@@ -43,16 +44,15 @@ class BookmarkService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final dynamic data = response.data;
-        List<dynamic> list = [];
-        if (data is Map<String, dynamic> && data['bookmarks'] is List) {
-          list = data['bookmarks'] as List<dynamic>;
-        } else if (data is List) {
-          list = data;
-        }
+        final list = ApiResponse.resourceList(
+          response.data,
+          keys: const ['bookmarks', 'items', 'results'],
+        );
 
         return list
-            .map((item) => BookmarkItem.fromJson(item as Map<String, dynamic>))
+            .map(ApiResponse.asMap)
+            .whereType<Map<String, dynamic>>()
+            .map(BookmarkItem.fromJson)
             .toList();
       }
       return [];
@@ -112,10 +112,12 @@ class BookmarkService {
         data: payload,
       );
 
-      if (response.data != null && response.data is Map<String, dynamic>) {
-        final toggleResult = BookmarkToggleResponse.fromJson(
-          response.data as Map<String, dynamic>,
-        );
+      final responseMap = ApiResponse.resourceMap(
+        response.data,
+        keys: const ['toggle', 'bookmarkResult'],
+      );
+      if (responseMap != null) {
+        final toggleResult = BookmarkToggleResponse.fromJson(responseMap);
 
         // Invalidate bookmark caches so subsequent reads or screens fetch fresh data
         await _cacheManager.invalidate(StorageKeys.bookmarksCache);
@@ -152,7 +154,9 @@ class BookmarkService {
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data;
         if (data is Map<String, dynamic>) {
-          return data['isBookmarked'] as bool? ?? false;
+          return data['isBookmarked'] as bool? ??
+              data['bookmarked'] as bool? ??
+              false;
         }
       }
       return false;

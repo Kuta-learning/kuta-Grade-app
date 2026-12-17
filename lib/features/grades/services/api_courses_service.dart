@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../models/course_models.dart';
 import '../models/quiz_models.dart';
 import 'courses_service.dart';
@@ -30,20 +31,14 @@ class ApiCoursesService implements CoursesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final dynamic data = response.data;
-        List<dynamic> list = [];
-        if (data is List) {
-          list = data;
-        } else if (data is Map<String, dynamic>) {
-          if (data['courses'] is List) {
-            list = data['courses'] as List<dynamic>;
-          } else if (data['data'] is List) {
-            list = data['data'] as List<dynamic>;
-          }
-        }
+        final list = ApiResponse.resourceList(
+          response.data,
+          keys: const ['courses', 'items', 'results'],
+        );
         return list
-            .map((item) => CourseModel.fromJson(item as Map<String, dynamic>))
-            .where((c) => c.gradeLevel == gradeLevel)
+            .map((item) => ApiResponse.asMap(item))
+            .whereType<Map<String, dynamic>>()
+            .map(CourseModel.fromJson)
             .toList();
       }
       throw Exception('Failed to load courses: unexpected response format');
@@ -63,17 +58,10 @@ class ApiCoursesService implements CoursesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        Map<String, dynamic>? courseMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['course'] is Map<String, dynamic>) {
-            courseMap = map['course'] as Map<String, dynamic>;
-          } else if (map['data'] is Map<String, dynamic>) {
-            courseMap = map['data'] as Map<String, dynamic>;
-          } else {
-            courseMap = map;
-          }
-        }
+        final courseMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['course', 'item'],
+        );
         if (courseMap != null) return CourseModel.fromJson(courseMap);
       }
       throw Exception('Failed to load course details');
@@ -93,17 +81,10 @@ class ApiCoursesService implements CoursesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        Map<String, dynamic>? lessonMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['lesson'] is Map<String, dynamic>) {
-            lessonMap = map['lesson'] as Map<String, dynamic>;
-          } else if (map['data'] is Map<String, dynamic>) {
-            lessonMap = map['data'] as Map<String, dynamic>;
-          } else {
-            lessonMap = map;
-          }
-        }
+        final lessonMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['lesson', 'content', 'item'],
+        );
         if (lessonMap != null)
           return LessonDetailContentModel.fromJson(lessonMap);
       }
@@ -139,17 +120,10 @@ class ApiCoursesService implements CoursesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        Map<String, dynamic>? quizMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['quiz'] is Map<String, dynamic>) {
-            quizMap = map['quiz'] as Map<String, dynamic>;
-          } else if (map['data'] is Map<String, dynamic>) {
-            quizMap = map['data'] as Map<String, dynamic>;
-          } else {
-            quizMap = map;
-          }
-        }
+        final quizMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['quiz', 'item'],
+        );
         if (quizMap != null) return QuizDetailModel.fromJson(quizMap);
       }
       throw Exception('Failed to load quiz');
@@ -174,17 +148,10 @@ class ApiCoursesService implements CoursesService {
 
       if ((response.statusCode == 200 || response.statusCode == 201) &&
           response.data != null) {
-        Map<String, dynamic>? resultMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['attempt'] is Map<String, dynamic>) {
-            resultMap = map['attempt'] as Map<String, dynamic>;
-          } else if (map['data'] is Map<String, dynamic>) {
-            resultMap = map['data'] as Map<String, dynamic>;
-          } else {
-            resultMap = map;
-          }
-        }
+        final resultMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'result', 'submission'],
+        );
         if (resultMap != null)
           return QuizSubmissionResponse.fromJson(resultMap);
       }
@@ -205,17 +172,10 @@ class ApiCoursesService implements CoursesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        Map<String, dynamic>? reviewMap;
-        if (response.data is Map<String, dynamic>) {
-          final map = response.data as Map<String, dynamic>;
-          if (map['attempt'] is Map<String, dynamic>) {
-            reviewMap = map['attempt'] as Map<String, dynamic>;
-          } else if (map['data'] is Map<String, dynamic>) {
-            reviewMap = map['data'] as Map<String, dynamic>;
-          } else {
-            reviewMap = map;
-          }
-        }
+        final reviewMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'result', 'review'],
+        );
         if (reviewMap != null)
           return QuizAttemptReviewModel.fromJson(reviewMap);
       }

@@ -6,6 +6,7 @@ import '../../../core/constants/grade_level.dart';
 import '../../../core/constants/oauth_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../models/auth_response.dart';
@@ -22,8 +23,8 @@ class ApiAuthService implements AuthService {
   ApiAuthService({
     required ApiClient apiClient,
     required SharedPrefsStorage storage,
-  })  : _apiClient = apiClient,
-        _storage = storage;
+  }) : _apiClient = apiClient,
+       _storage = storage;
 
   @override
   Future<UserModel?> getCurrentUser() async {
@@ -34,11 +35,13 @@ class ApiAuthService implements AuthService {
 
     try {
       final response = await _apiClient.client.get(ApiEndpoints.me);
-      if (response.statusCode == 200 &&
-          response.data is Map<String, dynamic>) {
-        final data = response.data as Map<String, dynamic>;
-        final userMap = data['profile'] ?? data['user'] ?? data;
-        final user = UserModel.fromJson(userMap as Map<String, dynamic>);
+      if (response.statusCode == 200) {
+        final userMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['profile', 'user'],
+        );
+        if (userMap == null) return null;
+        final user = UserModel.fromJson(userMap);
 
         // Update local cache
         await _storage.setString(StorageKeys.authUser, user.toJsonString());
@@ -76,15 +79,14 @@ class ApiAuthService implements AuthService {
     try {
       final response = await _apiClient.client.post(
         ApiEndpoints.register,
-        data: {
-          'name': request.name.trim(),
-          'email': request.email.trim(),
-          'password': request.password,
-        },
+        data: request.toJson()
+          ..['name'] = request.name.trim()
+          ..['email'] = request.email.trim(),
       );
 
-      final authResponse =
-          AuthResponse.fromJson(response.data as Map<String, dynamic>);
+      final authResponse = AuthResponse.fromJson(
+        ApiResponse.asMap(response.data) ?? const <String, dynamic>{},
+      );
 
       // Persist access and refresh tokens
       await _storage.setString(StorageKeys.authToken, authResponse.token);
@@ -122,21 +124,18 @@ class ApiAuthService implements AuthService {
     try {
       final response = await _apiClient.client.post(
         ApiEndpoints.login,
-        data: {
-          'email': email.trim(),
-          'password': password,
-        },
+        data: {'email': email.trim(), 'password': password},
       );
 
-      final authResponse =
-          AuthResponse.fromJson(response.data as Map<String, dynamic>);
+      final authResponse = AuthResponse.fromJson(
+        ApiResponse.asMap(response.data) ?? const <String, dynamic>{},
+      );
 
       await _persistSession(authResponse);
 
       return authResponse.user;
     } on DioException catch (e) {
-      final message =
-          _extractErrorMessage(e) ?? 'Invalid email or password.';
+      final message = _extractErrorMessage(e) ?? 'Invalid email or password.';
       throw AuthException(message, code: 'login_failed');
     } catch (e) {
       throw AuthException(
@@ -175,11 +174,12 @@ class ApiAuthService implements AuthService {
 
       final response = await _apiClient.client.post(
         ApiEndpoints.googleAuth,
-        data: {'credential': idToken},
+        data: {'idToken': idToken},
       );
 
-      final authResponse =
-          AuthResponse.fromJson(response.data as Map<String, dynamic>);
+      final authResponse = AuthResponse.fromJson(
+        ApiResponse.asMap(response.data) ?? const <String, dynamic>{},
+      );
 
       await _persistSession(authResponse);
 
@@ -197,8 +197,8 @@ class ApiAuthService implements AuthService {
         code: 'google_${e.code.name}',
       );
     } on DioException catch (e) {
-      final message = _extractErrorMessage(e) ??
-          'Google sign-in failed. Please try again.';
+      final message =
+          _extractErrorMessage(e) ?? 'Google sign-in failed. Please try again.';
       throw AuthException(message, code: 'google_auth_failed');
     } on AuthException {
       rethrow;
@@ -247,10 +247,17 @@ class ApiAuthService implements AuthService {
         data: payload,
       );
 
-      final data = response.data as Map<String, dynamic>;
-      final profile = data['profile'] ?? data['user'] ?? data;
-      final updatedUser =
-          UserModel.fromJson(profile as Map<String, dynamic>);
+      final profile = ApiResponse.resourceMap(
+        response.data,
+        keys: const ['profile', 'user'],
+      );
+      if (profile == null) {
+        throw const AuthException(
+          'The server returned an invalid onboarding response.',
+          code: 'invalid_onboarding_response',
+        );
+      }
+      final updatedUser = UserModel.fromJson(profile);
 
       // Cache updated user and mark onboarding as complete
       await _storage.setString(
@@ -261,7 +268,8 @@ class ApiAuthService implements AuthService {
 
       return updatedUser;
     } on DioException catch (e) {
-      final message = _extractErrorMessage(e) ??
+      final message =
+          _extractErrorMessage(e) ??
           'Failed to update academic profile. Please try again.';
       throw AuthException(message, code: 'onboarding_failed');
     } catch (e) {
@@ -290,10 +298,7 @@ class ApiAuthService implements AuthService {
   }
 
   @override
-  Future<String> verifyOtp({
-    required String email,
-    required String otp,
-  }) async {
+  Future<String> verifyOtp({required String email, required String otp}) async {
     try {
       final response = await _apiClient.client.post(
         ApiEndpoints.verifyOtp,
@@ -304,7 +309,7 @@ class ApiAuthService implements AuthService {
         },
       );
 
-      final data = response.data as Map<String, dynamic>;
+      final data = ApiResponse.resourceMap(response.data) ?? const {};
       final resetToken = data['resetToken'] as String?;
       if (resetToken == null || resetToken.isEmpty) {
         throw const AuthException(
@@ -341,7 +346,8 @@ class ApiAuthService implements AuthService {
       );
     } on DioException catch (e) {
       final message =
-          _extractErrorMessage(e) ?? 'Failed to reset password. Please try again.';
+          _extractErrorMessage(e) ??
+          'Failed to reset password. Please try again.';
       throw AuthException(message, code: 'reset_password_failed');
     } catch (e) {
       throw AuthException(

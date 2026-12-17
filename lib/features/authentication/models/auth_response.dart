@@ -1,4 +1,5 @@
 import 'user_model.dart';
+import '../../../core/network/api_response.dart';
 
 /// Response payload returned by `/auth/register` and `/auth/login`.
 class AuthResponse {
@@ -15,12 +16,20 @@ class AuthResponse {
   });
 
   factory AuthResponse.fromJson(Map<String, dynamic> json) {
-    final profileData = json['profile'] ?? json['user'] ?? json;
+    final envelope = ApiResponse.resourceMap(json) ?? json;
+    final profileData =
+        ApiResponse.asMap(envelope['profile']) ??
+        ApiResponse.asMap(envelope['user']) ??
+        ApiResponse.asMap(json['profile']) ??
+        ApiResponse.asMap(json['user']) ??
+        envelope;
     return AuthResponse(
-      token: (json['token'] ?? '') as String,
-      refreshToken: json['refreshToken'] as String?,
-      role: json['role'] as String?,
-      user: UserModel.fromJson(profileData as Map<String, dynamic>),
+      token: (envelope['token'] ?? json['token'] ?? '') as String,
+      refreshToken:
+          envelope['refreshToken'] as String? ??
+          json['refreshToken'] as String?,
+      role: envelope['role'] as String? ?? json['role'] as String?,
+      user: UserModel.fromJson(profileData),
     );
   }
 }

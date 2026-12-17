@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/constants/grade_level.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/api_response.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../authentication/models/user_model.dart';
@@ -18,8 +19,8 @@ class ApiProfileService implements ProfileService {
   ApiProfileService({
     required ApiClient apiClient,
     required SharedPrefsStorage storage,
-  })  : _apiClient = apiClient,
-        _storage = storage;
+  }) : _apiClient = apiClient,
+       _storage = storage;
 
   @override
   Future<ProfileModel> getCurrentProfile() async {
@@ -30,11 +31,13 @@ class ApiProfileService implements ProfileService {
 
     try {
       final response = await _apiClient.client.get(ApiEndpoints.me);
-      if (response.statusCode == 200 &&
-          response.data is Map<String, dynamic>) {
-        final data = response.data as Map<String, dynamic>;
-        final userMap = data['profile'] ?? data['user'] ?? data;
-        final profile = ProfileModel.fromJson(userMap as Map<String, dynamic>);
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final userMap = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['profile', 'user'],
+        );
+        if (userMap == null) return await _loadCachedProfile();
+        final profile = ProfileModel.fromJson(userMap);
 
         // Refresh the local cache
         await _cacheProfile(profile);
@@ -78,13 +81,14 @@ class ApiProfileService implements ProfileService {
         data: body,
       );
 
-      final data = response.data is Map<String, dynamic>
-          ? response.data as Map<String, dynamic>
-          : <String, dynamic>{};
-      final rawMap = data['profile'] ?? data['user'] ?? data;
-      final updated = rawMap is Map<String, dynamic>
-          ? ProfileModel.fromJson(rawMap)
-          : profile;
+      final profileMap = ApiResponse.resourceMap(
+        response.data,
+        keys: const ['profile', 'user'],
+      );
+      if (profileMap == null) {
+        throw const ProfileException('The server returned an invalid profile.');
+      }
+      final updated = ProfileModel.fromJson(profileMap);
 
       // Preserve fields from the submitted model if backend omits any in response.
       final merged = updated.copyWith(
