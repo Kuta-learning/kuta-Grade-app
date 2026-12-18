@@ -3,7 +3,6 @@
   "version": "2.1.0",
   "baseUrl": "http://23.88.34.41/api ",
   "mediaBaseUrl": "http://23.88.34.41/uploads/",
-  
   "modules": {
     "system": [
       {
@@ -56,7 +55,9 @@
         "method": "POST",
         "path": "/auth/register",
         "auth": false,
-        "aliases": ["/auth/register/grades"],
+        "aliases": [
+          "/auth/register/grades"
+        ],
         "body": {
           "email": "student@example.com",
           "password": "Password123",
@@ -264,7 +265,9 @@
             {
               "questionId": "uuid",
               "selectedOptionId": "uuid",
-              "selectedOptionIds": ["uuid"],
+              "selectedOptionIds": [
+                "uuid"
+              ],
               "textResponse": "optional text"
             }
           ]
@@ -292,7 +295,9 @@
             {
               "questionId": "uuid",
               "selectedOptionId": "uuid",
-              "selectedOptionIds": ["uuid"],
+              "selectedOptionIds": [
+                "uuid"
+              ],
               "textResponse": "optional text"
             }
           ]
@@ -302,7 +307,9 @@
         "name": "Get Quiz Attempt Result",
         "method": "GET",
         "path": "/quiz-attempts/:id",
-        "aliases": ["/quizzes/attempts/:id"],
+        "aliases": [
+          "/quizzes/attempts/:id"
+        ],
         "auth": true
       },
       {
@@ -325,7 +332,9 @@
         "body": {
           "questionId": "uuid",
           "selectedOptionId": "uuid",
-          "selectedOptionIds": ["uuid"],
+          "selectedOptionIds": [
+            "uuid"
+          ],
           "textResponse": "optional text"
         }
       },
@@ -357,7 +366,9 @@
             {
               "questionId": "uuid",
               "selectedOptionId": "uuid",
-              "selectedOptionIds": ["uuid"],
+              "selectedOptionIds": [
+                "uuid"
+              ],
               "textResponse": "optional text"
             }
           ]
@@ -369,7 +380,9 @@
         "path": "/practice/preview",
         "auth": true,
         "body": {
-          "topicIds": ["topic-uuid"]
+          "topicIds": [
+            "topic-uuid"
+          ]
         }
       }
     ],
@@ -434,13 +447,19 @@
         "requestBodies": {
           "multiExam": {
             "scope": "MULTI_EXAM",
-            "examIds": ["exam-uuid-1", "exam-uuid-2"],
+            "examIds": [
+              "exam-uuid-1",
+              "exam-uuid-2"
+            ],
             "includesExams": true,
             "includesShortNotes": true
           },
           "oneOrMoreSubjectsAllYears": {
             "scope": "SUBJECT",
-            "subjectIds": ["subject-uuid-1", "subject-uuid-2"],
+            "subjectIds": [
+              "subject-uuid-1",
+              "subject-uuid-2"
+            ],
             "gradeLevel": 12,
             "includesExams": true,
             "includesShortNotes": false
@@ -575,9 +594,24 @@
         "auth": true,
         "role": "STUDENT",
         "requestBodies": {
-          "singleSubject": { "scope": "SUBJECT", "subjectId": "sub-uuid", "gradeLevel": 12 },
-          "multipleSubjects": { "scope": "SUBJECT", "subjectIds": ["sub-1", "sub-2"], "gradeLevel": 12 },
-          "allSubjects": { "scope": "ALL_SUBJECTS", "allSubjects": true, "gradeLevel": 12 }
+          "singleSubject": {
+            "scope": "SUBJECT",
+            "subjectId": "sub-uuid",
+            "gradeLevel": 12
+          },
+          "multipleSubjects": {
+            "scope": "SUBJECT",
+            "subjectIds": [
+              "sub-1",
+              "sub-2"
+            ],
+            "gradeLevel": 12
+          },
+          "allSubjects": {
+            "scope": "ALL_SUBJECTS",
+            "allSubjects": true,
+            "gradeLevel": 12
+          }
         }
       },
       {

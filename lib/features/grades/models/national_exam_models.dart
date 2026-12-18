@@ -1,6 +1,7 @@
 // Models representing National Exam papers, attempts, questions, and grading results.
 
 import 'content_access.dart';
+import 'curriculum_topic.dart';
 
 int? _examInt(dynamic value) {
   if (value is num) return value.toInt();
@@ -45,6 +46,12 @@ class ExamPaperItem {
   final String id;
   final String title;
   final int? year;
+  final int? gradeLevel;
+  final String? subjectId;
+  final String? subjectName;
+  final String? topicId;
+  final String? topicName;
+  final List<CurriculumTopic> topics;
   final int? durationMinutes;
   final int? totalQuestions;
   final ExamUserStatus userStatus;
@@ -57,6 +64,12 @@ class ExamPaperItem {
     required this.id,
     required this.title,
     required this.year,
+    this.gradeLevel,
+    this.subjectId,
+    this.subjectName,
+    this.topicId,
+    this.topicName,
+    this.topics = const [],
     required this.durationMinutes,
     required this.totalQuestions,
     required this.userStatus,
@@ -68,18 +81,20 @@ class ExamPaperItem {
 
   factory ExamPaperItem.fromJson(Map<String, dynamic> json) {
     // Attempt ID can be direct string or nested object/array from various Prisma conventions
-    String? attemptId = json['attemptId'] as String? ??
+    String? attemptId =
+        json['attemptId'] as String? ??
         json['latestAttemptId'] as String? ??
         json['lastAttemptId'] as String?;
 
     if (attemptId == null || attemptId.isEmpty) {
-      final attemptObj = json['attempt'] ??
+      final attemptObj =
+          json['attempt'] ??
           json['latestAttempt'] ??
           json['lastAttempt'] ??
           json['userAttempt'];
       if (attemptObj is Map) {
-        attemptId = attemptObj['id'] as String? ??
-            attemptObj['attemptId'] as String?;
+        attemptId =
+            attemptObj['id'] as String? ?? attemptObj['attemptId'] as String?;
       }
     }
 
@@ -93,7 +108,8 @@ class ExamPaperItem {
       }
     }
 
-    final rawStatus = json['userStatus'] as String? ??
+    final rawStatus =
+        json['userStatus'] as String? ??
         (json['latestAttempt'] is Map
             ? (json['latestAttempt'] as Map)['status'] as String?
             : null) ??
@@ -112,22 +128,49 @@ class ExamPaperItem {
       }
     }
 
-    final latestScore = json['latestScore'] as int? ??
+    final latestScore =
+        json['latestScore'] as int? ??
         (json['latestAttempt'] is Map
             ? (json['latestAttempt'] as Map)['score'] as int?
             : null);
 
-    final effectiveScore =
-        latestScore ?? _examInt(json['latestScore']);
-    final effectiveStatus =
-        userStatus != ExamUserStatus.notStarted
-            ? userStatus
-            : ExamUserStatus.fromString(json['status']?.toString());
+    final effectiveScore = latestScore ?? _examInt(json['latestScore']);
+    final effectiveStatus = userStatus != ExamUserStatus.notStarted
+        ? userStatus
+        : ExamUserStatus.fromString(json['status']?.toString());
+
+    final subjectObj = _examMap(json['subject']);
+    final topicObj = _examMap(json['topic']);
+    final subjectId =
+        json['subjectId']?.toString() ?? subjectObj?['id']?.toString();
+    final subjectName =
+        json['subjectName']?.toString() ?? subjectObj?['name']?.toString();
+    final topics = CurriculumTopic.parseTopicList(
+      json,
+      fallbackSubjectId: subjectId,
+      fallbackSubjectName: subjectName,
+    );
 
     return ExamPaperItem(
-      id: json['id']?.toString() ?? '',
+      id: json['id']?.toString() ?? json['examId']?.toString() ?? '',
       title: json['title']?.toString() ?? json['name']?.toString() ?? '',
       year: _examInt(json['year']),
+      gradeLevel: _examInt(json['gradeLevel'] ?? json['grade']),
+      subjectId: subjectId,
+      subjectName: subjectName,
+      topicId:
+          json['topicId']?.toString() ??
+          topicObj?['id']?.toString() ??
+          (topics.isNotEmpty && topics.first.id.isNotEmpty
+              ? topics.first.id
+              : null),
+      topicName:
+          json['topicName']?.toString() ??
+          topicObj?['name']?.toString() ??
+          (topics.isNotEmpty && topics.first.name.isNotEmpty
+              ? topics.first.name
+              : null),
+      topics: topics,
       durationMinutes: _examInt(json['durationMinutes']),
       totalQuestions: _examInt(json['totalQuestions']),
       userStatus: effectiveStatus,
@@ -163,6 +206,14 @@ class ExamQuestion {
   final List<ExamOption> options;
   final String? selectedOptionId;
   final bool isFlagged;
+  final String? topicId;
+  final String? topicName;
+  final String? subjectId;
+  final String? subjectName;
+  final String? examId;
+  final String? examTitle;
+  final int? year;
+  final int? gradeLevel;
 
   const ExamQuestion({
     required this.id,
@@ -172,10 +223,23 @@ class ExamQuestion {
     required this.options,
     this.selectedOptionId,
     this.isFlagged = false,
+    this.topicId,
+    this.topicName,
+    this.subjectId,
+    this.subjectName,
+    this.examId,
+    this.examTitle,
+    this.year,
+    this.gradeLevel,
   });
 
   factory ExamQuestion.fromJson(Map<String, dynamic> json) {
     final rawOptions = json['options'];
+    final topicObj = _examMap(json['topic']);
+    final examObj = _examMap(json['exam']);
+    final subjectObj =
+        _examMap(json['subject']) ?? _examMap(examObj?['subject']);
+
     return ExamQuestion(
       id: json['id']?.toString() ?? json['questionId']?.toString() ?? '',
       order: _examInt(json['order']),
@@ -184,7 +248,8 @@ class ExamQuestion {
           json['questionText']?.toString() ??
           json['prompt']?.toString() ??
           '',
-      imageUrl: json['imageUrl']?.toString() ??
+      imageUrl:
+          json['imageUrl']?.toString() ??
           json['resourceUrl']?.toString() ??
           json['image']?.toString(),
       options: (rawOptions is List ? rawOptions : const <dynamic>[])
@@ -194,6 +259,22 @@ class ExamQuestion {
           .toList(),
       selectedOptionId: json['selectedOptionId']?.toString(),
       isFlagged: _examBool(json['isFlagged']),
+      topicId: json['topicId']?.toString() ?? topicObj?['id']?.toString(),
+      topicName: json['topicName']?.toString() ?? topicObj?['name']?.toString(),
+      subjectId:
+          json['subjectId']?.toString() ??
+          subjectObj?['id']?.toString() ??
+          examObj?['subjectId']?.toString(),
+      subjectName:
+          json['subjectName']?.toString() ??
+          subjectObj?['name']?.toString() ??
+          examObj?['subjectName']?.toString(),
+      examId: json['examId']?.toString() ?? examObj?['id']?.toString(),
+      examTitle: json['examTitle']?.toString() ?? examObj?['title']?.toString(),
+      year: _examInt(json['year'] ?? examObj?['year']),
+      gradeLevel: _examInt(
+        json['gradeLevel'] ?? json['grade'] ?? examObj?['gradeLevel'],
+      ),
     );
   }
 }
@@ -205,6 +286,12 @@ class ExamAttempt {
   final List<ExamQuestion> questions;
   final int? currentQuestionIndex;
   final String? status;
+  final String? subjectId;
+  final String? subjectName;
+  final int? year;
+  final int? gradeLevel;
+  final String? topicId;
+  final String? topicName;
 
   const ExamAttempt({
     required this.attemptId,
@@ -213,6 +300,12 @@ class ExamAttempt {
     required this.questions,
     this.currentQuestionIndex,
     this.status,
+    this.subjectId,
+    this.subjectName,
+    this.year,
+    this.gradeLevel,
+    this.topicId,
+    this.topicName,
   });
 
   bool get isPaused => status?.toUpperCase() == 'PAUSED';
@@ -246,7 +339,8 @@ class ExamAttempt {
         .whereType<Map<String, dynamic>>()
         .map((qMap) {
           final merged = Map<String, dynamic>.from(qMap);
-          final qId = merged['id']?.toString() ??
+          final qId =
+              merged['id']?.toString() ??
               merged['questionId']?.toString() ??
               '';
           if (savedAnswerMap.containsKey(qId)) {
@@ -260,6 +354,10 @@ class ExamAttempt {
         })
         .toList();
 
+    final subjectObj =
+        _examMap(json['subject']) ?? _examMap(examObj?['subject']);
+    final topicObj = _examMap(json['topic']);
+
     return ExamAttempt(
       attemptId: json['attemptId']?.toString() ?? json['id']?.toString() ?? '',
       examId: examId,
@@ -268,6 +366,20 @@ class ExamAttempt {
           _examInt(json['currentQuestionIndex']) ??
           _examInt(json['lastQuestionIndex']),
       status: json['status']?.toString(),
+      subjectId:
+          json['subjectId']?.toString() ??
+          subjectObj?['id']?.toString() ??
+          examObj?['subjectId']?.toString(),
+      subjectName:
+          json['subjectName']?.toString() ??
+          subjectObj?['name']?.toString() ??
+          examObj?['subjectName']?.toString(),
+      year: _examInt(json['year'] ?? examObj?['year']),
+      gradeLevel: _examInt(
+        json['gradeLevel'] ?? json['grade'] ?? examObj?['gradeLevel'],
+      ),
+      topicId: json['topicId']?.toString() ?? topicObj?['id']?.toString(),
+      topicName: json['topicName']?.toString() ?? topicObj?['name']?.toString(),
       questions: questions,
     );
   }
@@ -339,6 +451,14 @@ class ExamQuestionReviewItem {
   final String? correctOptionLabel;
   final bool isCorrect;
   final String? explanation;
+  final String? topicId;
+  final String? topicName;
+  final String? subjectId;
+  final String? subjectName;
+  final String? examId;
+  final String? examTitle;
+  final int? year;
+  final int? gradeLevel;
 
   const ExamQuestionReviewItem({
     required this.questionId,
@@ -353,6 +473,14 @@ class ExamQuestionReviewItem {
     this.correctOptionLabel,
     required this.isCorrect,
     this.explanation,
+    this.topicId,
+    this.topicName,
+    this.subjectId,
+    this.subjectName,
+    this.examId,
+    this.examTitle,
+    this.year,
+    this.gradeLevel,
   });
 
   factory ExamQuestionReviewItem.fromJson(Map<String, dynamic> json) {
@@ -379,7 +507,8 @@ class ExamQuestionReviewItem {
         json['prompt'] as String? ??
         '';
 
-    final imageUrl = json['resourceUrl'] as String? ??
+    final imageUrl =
+        json['resourceUrl'] as String? ??
         json['imageUrl'] as String? ??
         json['image'] as String? ??
         qObj?['resourceUrl'] as String? ??
@@ -388,7 +517,8 @@ class ExamQuestionReviewItem {
 
     String? selectedOptId =
         json['selectedOptionId'] as String? ?? json['userOptionId'] as String?;
-    String? selectedOptText = json['selectedOptionText'] as String? ??
+    String? selectedOptText =
+        json['selectedOptionText'] as String? ??
         json['userOptionText'] as String?;
     String? selectedOptLabel =
         json['selectedOptionLabel'] as String? ??
@@ -400,8 +530,10 @@ class ExamQuestionReviewItem {
       final ua = uaRaw is Map<String, dynamic>
           ? uaRaw
           : uaRaw.map((k, v) => MapEntry(k.toString(), v));
-      selectedOptId ??= ua['selectedOptionId'] as String? ?? ua['id'] as String?;
-      selectedOptText ??= ua['selectedOptionText'] as String? ?? ua['text'] as String?;
+      selectedOptId ??=
+          ua['selectedOptionId'] as String? ?? ua['id'] as String?;
+      selectedOptText ??=
+          ua['selectedOptionText'] as String? ?? ua['text'] as String?;
       selectedOptLabel ??= ua['label'] as String?;
     } else if (json['selectedOption'] is Map) {
       final soRaw = json['selectedOption'] as Map;
@@ -421,7 +553,8 @@ class ExamQuestionReviewItem {
       selectedOptLabel ??= uo['label'] as String?;
     }
 
-    String? correctOptId = json['correctOptionId'] as String? ??
+    String? correctOptId =
+        json['correctOptionId'] as String? ??
         qObj?['correctOptionId'] as String?;
     String? correctOptText =
         json['correctOptionText'] as String? ??
@@ -437,7 +570,8 @@ class ExamQuestionReviewItem {
           ? caRaw
           : caRaw.map((k, v) => MapEntry(k.toString(), v));
       correctOptId ??= ca['optionId'] as String? ?? ca['id'] as String?;
-      correctOptText ??= ca['text'] as String? ?? ca['correctAnswer'] as String?;
+      correctOptText ??=
+          ca['text'] as String? ?? ca['correctAnswer'] as String?;
       correctOptLabel ??= ca['label'] as String?;
     } else if (json['correctAnswer'] is String) {
       correctOptText ??= json['correctAnswer'] as String;
@@ -563,6 +697,13 @@ class ExamQuestionReviewItem {
           : selectedOptLabel;
     }
 
+    final topicObj = _examMap(json['topic']) ?? _examMap(qObj?['topic']);
+    final examObj = _examMap(json['exam']) ?? _examMap(qObj?['exam']);
+    final subjectObj =
+        _examMap(json['subject']) ??
+        _examMap(qObj?['subject']) ??
+        _examMap(examObj?['subject']);
+
     return ExamQuestionReviewItem(
       questionId: questionId,
       order: order,
@@ -577,6 +718,36 @@ class ExamQuestionReviewItem {
       isCorrect: isCorrect,
       explanation:
           json['explanation'] as String? ?? qObj?['explanation'] as String?,
+      topicId:
+          json['topicId']?.toString() ??
+          qObj?['topicId']?.toString() ??
+          topicObj?['id']?.toString(),
+      topicName:
+          json['topicName']?.toString() ??
+          qObj?['topicName']?.toString() ??
+          topicObj?['name']?.toString(),
+      subjectId:
+          json['subjectId']?.toString() ??
+          qObj?['subjectId']?.toString() ??
+          subjectObj?['id']?.toString() ??
+          examObj?['subjectId']?.toString(),
+      subjectName:
+          json['subjectName']?.toString() ??
+          qObj?['subjectName']?.toString() ??
+          subjectObj?['name']?.toString() ??
+          examObj?['subjectName']?.toString(),
+      examId:
+          json['examId']?.toString() ??
+          qObj?['examId']?.toString() ??
+          examObj?['id']?.toString(),
+      examTitle: json['examTitle']?.toString() ?? examObj?['title']?.toString(),
+      year: _examInt(json['year'] ?? qObj?['year'] ?? examObj?['year']),
+      gradeLevel: _examInt(
+        json['gradeLevel'] ??
+            json['grade'] ??
+            qObj?['gradeLevel'] ??
+            examObj?['gradeLevel'],
+      ),
     );
   }
 }
@@ -598,6 +769,12 @@ class ExamResultReview {
   final DateTime? startedAt;
   final DateTime? submittedAt;
   final List<ExamQuestionReviewItem> questions;
+  final String? subjectId;
+  final String? subjectName;
+  final int? year;
+  final int? gradeLevel;
+  final String? topicId;
+  final String? topicName;
 
   const ExamResultReview({
     required this.attemptId,
@@ -616,6 +793,12 @@ class ExamResultReview {
     this.startedAt,
     this.submittedAt,
     this.questions = const [],
+    this.subjectId,
+    this.subjectName,
+    this.year,
+    this.gradeLevel,
+    this.topicId,
+    this.topicName,
   });
 
   factory ExamResultReview.fromJson(Map<String, dynamic> json) {
@@ -666,38 +849,42 @@ class ExamResultReview {
     final examMap = target['exam'] is Map
         ? target['exam'] as Map
         : (json['exam'] is Map ? json['exam'] as Map : null);
-    final subjectMap = examMap?['subject'] is Map ? examMap!['subject'] as Map : null;
+    final subjectMap = examMap?['subject'] is Map
+        ? examMap!['subject'] as Map
+        : null;
 
-    final examId = target['examId'] as String? ??
+    final examId =
+        target['examId'] as String? ??
         examMap?['id'] as String? ??
         json['examId'] as String?;
 
-    final examTitle = target['examTitle'] as String? ??
+    final examTitle =
+        target['examTitle'] as String? ??
         target['title'] as String? ??
         examMap?['title'] as String? ??
         json['title'] as String?;
 
-    final category = target['category'] as String? ??
-        target['subject'] as String? ??
+    final category =
+        target['category'] as String? ??
+        (target['subject'] is String ? target['subject'] as String : null) ??
         subjectMap?['name'] as String? ??
         json['category'] as String?;
 
-    final correctAnswers = target['correctAnswers'] as int? ??
-        json['correctAnswers'] as int?;
-    final incorrectAnswers = target['incorrectAnswers'] as int? ??
-        json['incorrectAnswers'] as int?;
-    final maxScore = target['maxScore'] as int? ??
-        json['maxScore'] as int?;
+    final correctAnswers =
+        target['correctAnswers'] as int? ?? json['correctAnswers'] as int?;
+    final incorrectAnswers =
+        target['incorrectAnswers'] as int? ?? json['incorrectAnswers'] as int?;
+    final maxScore = target['maxScore'] as int? ?? json['maxScore'] as int?;
 
-    final score = target['score'] as int? ??
-        correctAnswers ??
-        0;
+    final score = target['score'] as int? ?? correctAnswers ?? 0;
 
-    final totalQuestions = target['totalQuestions'] as int? ??
+    final totalQuestions =
+        target['totalQuestions'] as int? ??
         maxScore ??
         (parsedQuestions.isNotEmpty ? parsedQuestions.length : 0);
 
-    double accuracy = (target['accuracy'] as num?)?.toDouble() ??
+    double accuracy =
+        (target['accuracy'] as num?)?.toDouble() ??
         (target['accuracyPercentage'] as num?)?.toDouble() ??
         (json['accuracy'] as num?)?.toDouble() ??
         (json['accuracyPercentage'] as num?)?.toDouble() ??
@@ -711,14 +898,26 @@ class ExamResultReview {
     final startedAt = target['startedAt'] != null
         ? DateTime.tryParse(target['startedAt'] as String)
         : (json['startedAt'] != null
-            ? DateTime.tryParse(json['startedAt'] as String)
-            : null);
+              ? DateTime.tryParse(json['startedAt'] as String)
+              : null);
 
     final submittedAt = target['submittedAt'] != null
         ? DateTime.tryParse(target['submittedAt'] as String)
         : (json['submittedAt'] != null
-            ? DateTime.tryParse(json['submittedAt'] as String)
-            : null);
+              ? DateTime.tryParse(json['submittedAt'] as String)
+              : null);
+
+    final examObj = _examMap(target['exam']) ?? _examMap(json['exam']);
+    final subjectObj =
+        _examMap(target['subject']) ??
+        _examMap(json['subject']) ??
+        _examMap(examObj?['subject']);
+    final topicObj = _examMap(target['topic']) ?? _examMap(json['topic']);
+
+    final rawSubjectStr = target['subject'] is String
+        ? target['subject'] as String
+        : (target['subjectName']?.toString() ??
+              subjectObj?['name']?.toString());
 
     return ExamResultReview(
       attemptId:
@@ -727,8 +926,8 @@ class ExamResultReview {
           json['attemptId'] as String? ??
           '',
       examId: examId,
-      examTitle: examTitle,
-      category: category,
+      examTitle: examTitle ?? examObj?['title']?.toString(),
+      category: category ?? rawSubjectStr,
       score: score,
       totalQuestions: totalQuestions,
       accuracy: accuracy,
@@ -743,6 +942,18 @@ class ExamResultReview {
       startedAt: startedAt,
       submittedAt: submittedAt,
       questions: parsedQuestions,
+      subjectId:
+          target['subjectId']?.toString() ??
+          subjectObj?['id']?.toString() ??
+          examObj?['subjectId']?.toString(),
+      subjectName: rawSubjectStr,
+      year: _examInt(target['year'] ?? examObj?['year']),
+      gradeLevel: _examInt(
+        target['gradeLevel'] ?? target['grade'] ?? examObj?['gradeLevel'],
+      ),
+      topicId: target['topicId']?.toString() ?? topicObj?['id']?.toString(),
+      topicName:
+          target['topicName']?.toString() ?? topicObj?['name']?.toString(),
     );
   }
 
@@ -763,6 +974,12 @@ class ExamResultReview {
     DateTime? startedAt,
     DateTime? submittedAt,
     List<ExamQuestionReviewItem>? questions,
+    String? subjectId,
+    String? subjectName,
+    int? year,
+    int? gradeLevel,
+    String? topicId,
+    String? topicName,
   }) {
     return ExamResultReview(
       attemptId: attemptId ?? this.attemptId,
@@ -781,6 +998,12 @@ class ExamResultReview {
       startedAt: startedAt ?? this.startedAt,
       submittedAt: submittedAt ?? this.submittedAt,
       questions: questions ?? this.questions,
+      subjectId: subjectId ?? this.subjectId,
+      subjectName: subjectName ?? this.subjectName,
+      year: year ?? this.year,
+      gradeLevel: gradeLevel ?? this.gradeLevel,
+      topicId: topicId ?? this.topicId,
+      topicName: topicName ?? this.topicName,
     );
   }
 }

@@ -56,9 +56,16 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
   int? get cachedStudentGrade => _cachedStudentGrade;
 
   /// Retrieves cached SubjectNotesDetail directly from [CacheManager]'s L1 memory.
-  SubjectNotesDetail? getCachedDetail(String id, {int? gradeLevel}) {
+  SubjectNotesDetail? getCachedDetail(
+    String id, {
+    int? gradeLevel,
+    String? topicId,
+  }) {
     final gradeSuffix = gradeLevel != null ? '_grade_$gradeLevel' : '';
-    final key = '${StorageKeys.notesSubjectDetailCache(id)}$gradeSuffix';
+    final topicSuffix =
+        (topicId != null && topicId.isNotEmpty) ? '_topic_$topicId' : '';
+    final key =
+        '${StorageKeys.notesSubjectDetailCache(id)}$gradeSuffix$topicSuffix';
     return _cacheManager.getMemoryCached<SubjectNotesDetail>(key);
   }
 
@@ -156,14 +163,18 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
   ) async {
     final requestId = ++_subjectDetailRequestId;
 
-    // Include gradeLevel in the cache key so Grade 10 and Grade 12 data
-    // for the same subject are stored separately and never cross-contaminate.
+    // Include gradeLevel and topicId in the cache key so Grade 10/12 and
+    // topic-filtered data are stored separately and never cross-contaminate.
     final cacheKeySuffix =
         event.gradeLevel != null ? '_grade_${event.gradeLevel}' : '';
+    final topicSuffix =
+        (event.topicId != null && event.topicId!.isNotEmpty)
+        ? '_topic_${event.topicId}'
+        : '';
     final key =
-        '${StorageKeys.notesSubjectDetailCache(event.subjectId)}$cacheKeySuffix';
+        '${StorageKeys.notesSubjectDetailCache(event.subjectId)}$cacheKeySuffix$topicSuffix';
 
-    // Immediately emit loading state to clear previous grade/subject data
+    // Immediately emit loading state to clear previous grade/subject/topic data
     emit(const NotesLoading());
 
     try {
@@ -185,6 +196,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
           networkFetch: () => _notesService.getSubjectNotesDetails(
             event.subjectId,
             gradeLevel: event.gradeLevel,
+            topicId: event.topicId,
           ),
           fromJson: SubjectNotesDetail.fromJsonString,
           toJson: (d) => d.toJsonString(),
@@ -195,6 +207,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
             detail: response.data,
             subjectId: event.subjectId,
             gradeLevel: event.gradeLevel,
+            topicId: event.topicId,
           );
         },
         onError: (e, _) => NotesError(e.toString()),

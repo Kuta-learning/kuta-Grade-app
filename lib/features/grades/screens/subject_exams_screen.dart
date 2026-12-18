@@ -10,10 +10,14 @@ import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../models/content_access.dart';
+import '../models/curriculum_topic.dart';
+import '../models/topic_alignment_models.dart';
 import '../services/bookmark_service.dart';
 import '../services/national_exam_service.dart';
+import '../services/topic_alignment_service.dart';
 import '../widgets/content_access_badge.dart';
 import '../widgets/grade_screen_shell.dart';
+import '../widgets/topic_alignment_widgets.dart';
 
 /// Exam status enum indicating student progress for a national exam paper.
 enum ExamPaperStatus { notStarted, inProgress, paused, completed }
@@ -26,6 +30,10 @@ class SubjectExamsScreen extends StatefulWidget {
   final String subjectTitle;
   final String streamTitle;
   final String subtitle;
+  final String? initialTopicId;
+  final String? initialTopicName;
+  final int? initialYear;
+  final int? initialGradeLevel;
   final BookmarkService? bookmarkService;
 
   const SubjectExamsScreen({
@@ -34,6 +42,10 @@ class SubjectExamsScreen extends StatefulWidget {
     this.subjectTitle = 'Mathematics',
     this.streamTitle = 'NATURAL SCIENCE STREAM',
     this.subtitle = 'Official National University Entrance Papers',
+    this.initialTopicId,
+    this.initialTopicName,
+    this.initialYear,
+    this.initialGradeLevel,
     this.bookmarkService,
   });
 
@@ -46,17 +58,47 @@ typedef Grade12SubjectExamsScreen = SubjectExamsScreen;
 
 class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   late final BookmarkService _bookmarkService;
+  final TopicAlignmentService _alignmentService = TopicAlignmentService();
+  final NationalExamService _examService = NationalExamService();
+
   bool _isLoading = true;
   String? _errorMessage;
   List<_ExamPaperModel> _papers = [];
   final Set<String> _bookmarkedExamIds = {};
 
+  // Multi-criteria filters
+  String? _selectedTopicId;
+  String? _selectedTopicName;
+  int? _selectedYear;
+  int? _selectedGradeLevel;
+  List<CurriculumTopic> _topics = [];
+  List<int> _years = [];
+  List<FilteredExamQuestionItem>? _filteredQuestions;
+  bool _isFilteringQuestions = false;
+  String? _filterError;
+  int _filterRequestId = 0;
+
   @override
   void initState() {
     super.initState();
     _bookmarkService = widget.bookmarkService ?? BookmarkService();
+    _selectedTopicId = (widget.initialTopicId != null &&
+            widget.initialTopicId!.isNotEmpty)
+        ? widget.initialTopicId
+        : null;
+    _selectedTopicName = (widget.initialTopicName != null &&
+            widget.initialTopicName!.isNotEmpty)
+        ? widget.initialTopicName
+        : null;
+    _selectedYear = widget.initialYear;
+    _selectedGradeLevel = widget.initialGradeLevel;
+
     _fetchPapers();
     _loadBookmarkedExams();
+    _loadFilterMetadata();
+    if (_selectedTopicId != null || _selectedYear != null) {
+      _fetchFilteredQuestions();
+    }
   }
 
   /// Silently loads bookmarked exam IDs to mark bookmarked cards.
@@ -156,11 +198,22 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     }
 
     try {
-      final service = NationalExamService();
-      final list = await service.getExamsForSubject(widget.subjectId!);
+      final list = await _examService.getExamsForSubject(
+        widget.subjectId!,
+        gradeLevel: _selectedGradeLevel,
+      );
       if (mounted) {
+        final mapped = list.map(_fromBackendPaper).toList();
+        final paperYears = mapped
+            .map((p) => p.year)
+            .whereType<int>()
+            .toSet();
+        final mergedYears = {..._years, ...paperYears}.toList()
+          ..sort((a, b) => b.compareTo(a));
+
         setState(() {
-          _papers = list.map(_fromBackendPaper).toList();
+          _papers = mapped;
+          if (mergedYears.isNotEmpty) _years = mergedYears;
           _isLoading = false;
           _errorMessage = null;
         });
@@ -173,6 +226,132 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
         });
       }
     }
+  }
+
+  Future<void> _loadFilterMetadata() async {
+    final subjectId = widget.subjectId;
+    if (subjectId == null || subjectId.isEmpty) return;
+
+    try {
+      final topics = await _alignmentService.getSubjectTopics(
+        subjectId,
+        year: _selectedYear,
+        gradeLevel: _selectedGradeLevel,
+      );
+      if (mounted && topics.isNotEmpty) {
+        setState(() => _topics = topics);
+      }
+    } catch (_) {}
+
+    try {
+      final rawYears = await _examService.getAvailableYears(
+        gradeLevel: _selectedGradeLevel,
+      );
+      final yearInts = rawYears
+          .map((m) => ExamYearOption.fromDynamic(m).year)
+          .where((y) => y > 0);
+      final merged = {..._years, ...yearInts}.toList()
+        ..sort((a, b) => b.compareTo(a));
+      if (mounted && merged.isNotEmpty) {
+        setState(() => _years = merged);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _fetchFilteredQuestions() async {
+    final subjectId = widget.subjectId;
+    if (subjectId == null || subjectId.isEmpty) return;
+    if (_selectedTopicId == null && _selectedYear == null) {
+      ++_filterRequestId;
+      setState(() {
+        _filteredQuestions = null;
+        _isFilteringQuestions = false;
+        _filterError = null;
+      });
+      return;
+    }
+
+    final reqId = ++_filterRequestId;
+    setState(() {
+      _isFilteringQuestions = true;
+      _filterError = null;
+      _filteredQuestions = null;
+    });
+
+    try {
+      final list = await _alignmentService.filterQuestions(
+        subjectId: subjectId,
+        topicId: _selectedTopicId,
+        year: _selectedYear,
+        gradeLevel: _selectedGradeLevel,
+      );
+      if (!mounted || reqId != _filterRequestId) return;
+      setState(() {
+        _filteredQuestions = list;
+        _isFilteringQuestions = false;
+      });
+    } catch (e) {
+      if (!mounted || reqId != _filterRequestId) return;
+      setState(() {
+        _isFilteringQuestions = false;
+        _filterError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  void _applyFilters({
+    String? topicId,
+    String? topicName,
+    int? year,
+    int? gradeLevel,
+  }) {
+    final gradeChanged = gradeLevel != _selectedGradeLevel;
+    final yearChanged = year != _selectedYear;
+
+    setState(() {
+      _selectedTopicId = topicId;
+      _selectedTopicName = topicName;
+      _selectedYear = year;
+      _selectedGradeLevel = gradeLevel;
+      _filteredQuestions = null;
+      _filterError = null;
+    });
+
+    if (gradeChanged) {
+      _fetchPapers();
+    }
+    if (gradeChanged || yearChanged) {
+      _loadFilterMetadata();
+    }
+    _fetchFilteredQuestions();
+  }
+
+  Future<void> _openFilterSheet() async {
+    final grades = <int>{
+      if (_selectedGradeLevel != null) _selectedGradeLevel!,
+      ..._papers.map((p) => p.gradeLevel).whereType<int>(),
+      ...(_filteredQuestions?.map((q) => q.gradeLevel).whereType<int>() ??
+          const <int>[]),
+    }.toList()..sort();
+
+    final result = await showMultiCriteriaFilterSheet(
+      context,
+      topics: _topics,
+      years: _years,
+      grades: grades,
+      selectedTopicId: _selectedTopicId,
+      selectedYear: _selectedYear,
+      selectedGradeLevel: _selectedGradeLevel,
+      showGrades: true,
+      showYears: _years.isNotEmpty,
+    );
+    if (result == null || !mounted) return;
+    _applyFilters(
+      topicId: result.topicId,
+      topicName: result.topicName,
+      year: result.year,
+      gradeLevel: result.gradeLevel,
+    );
   }
 
   _ExamPaperModel _fromBackendPaper(ExamPaperItem paper) {
@@ -222,6 +401,9 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                 ? 'Score: ${paper.latestScore}'
                 : 'Score: ${paper.latestScore}/${paper.totalQuestions}'
           : null,
+      year: paper.year,
+      gradeLevel: paper.gradeLevel,
+      topics: paper.topics,
       access: paper.access,
     );
   }
@@ -396,8 +578,15 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       );
     }
 
-    // Empty state
-    if (_papers.isEmpty) {
+    final hasActiveFilters =
+        _selectedTopicId != null ||
+        _selectedYear != null ||
+        _selectedGradeLevel != null;
+    final hasQuestionQuery =
+        _selectedTopicId != null || _selectedYear != null;
+
+    // Empty state when there are no papers and no active filters
+    if (_papers.isEmpty && !hasActiveFilters) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -421,25 +610,382 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       );
     }
 
-    // Papers list with pull-to-refresh
+    final matchingQuestionExamIds = _filteredQuestions
+        ?.map((q) => q.examId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final visiblePapers = _papers.where((p) {
+      if (_selectedYear != null && p.year != null && p.year != _selectedYear) {
+        return false;
+      }
+      if (_selectedGradeLevel != null &&
+          p.gradeLevel != null &&
+          p.gradeLevel != _selectedGradeLevel) {
+        return false;
+      }
+      if (_selectedTopicId != null) {
+        if (p.topics.isNotEmpty) {
+          return p.topics.any((t) => t.id == _selectedTopicId);
+        }
+        if (matchingQuestionExamIds != null) {
+          return matchingQuestionExamIds.contains(p.id);
+        }
+        if (_isFilteringQuestions) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    // Papers list with optional multi-criteria filtering and pull-to-refresh
     return RefreshIndicator(
       color: AppColors.brandPrimary,
       onRefresh: () async {
-        await Future.wait([_fetchPapers(), _loadBookmarkedExams()]);
+        await Future.wait([
+          _fetchPapers(),
+          _loadBookmarkedExams(),
+          _loadFilterMetadata(),
+          if (hasQuestionQuery) _fetchFilteredQuestions(),
+        ]);
       },
-      child: ListView.builder(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: ClampingScrollPhysics(),
         ),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
-        itemCount: _papers.length,
-        itemBuilder: (context, index) {
-          final paper = _papers[index];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _buildExamCard(context, paper),
-          );
-        },
+        children: [
+          if (_topics.isNotEmpty || _years.isNotEmpty || hasActiveFilters) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  hasQuestionQuery
+                      ? 'Filtered Questions & Papers'
+                      : 'Exam Papers',
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.headlineDark,
+                  ),
+                ),
+                InkWell(
+                  onTap: _openFilterSheet,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: hasActiveFilters
+                          ? const Color(0xFFFFEDE4)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: hasActiveFilters
+                            ? AppColors.orange500.withValues(alpha: 0.5)
+                            : AppColors.containerHigh,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.tune_rounded,
+                          size: 15,
+                          color: hasActiveFilters
+                              ? AppColors.orange900
+                              : AppColors.headlineDark,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Filter',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: hasActiveFilters
+                                ? AppColors.orange900
+                                : AppColors.headlineDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ActiveFilterChipsBar(
+              topicName: _selectedTopicName ?? _selectedTopicId,
+              year: _selectedYear,
+              gradeLevel: _selectedGradeLevel,
+              onClearTopic: () => _applyFilters(
+                topicId: null,
+                topicName: null,
+                year: _selectedYear,
+                gradeLevel: _selectedGradeLevel,
+              ),
+              onClearYear: () => _applyFilters(
+                topicId: _selectedTopicId,
+                topicName: _selectedTopicName,
+                year: null,
+                gradeLevel: _selectedGradeLevel,
+              ),
+              onClearGrade: () => _applyFilters(
+                topicId: _selectedTopicId,
+                topicName: _selectedTopicName,
+                year: _selectedYear,
+                gradeLevel: null,
+              ),
+              onClearAll: () => _applyFilters(),
+            ),
+          ],
+          if (_selectedTopicId != null) ...[
+            InkWell(
+              onTap: () => showRelatedShortNotesSheet(
+                context,
+                topicId: _selectedTopicId!,
+                topicName: _selectedTopicName,
+                subjectId: widget.subjectId,
+                subjectName: widget.subjectTitle,
+                gradeLevel: _selectedGradeLevel,
+                service: _alignmentService,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFED7AA)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.menu_book_rounded,
+                      size: 18,
+                      color: AppColors.orange500,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Study Short Notes for ${_selectedTopicName ?? 'this topic'}',
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.headlineDark,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 13,
+                      color: AppColors.orange900,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (hasQuestionQuery) ...[
+            if (_isFilteringQuestions)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.brandPrimary,
+                  ),
+                ),
+              )
+            else if (_filterError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _filterError!,
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 12,
+                    color: AppColors.error,
+                  ),
+                ),
+              )
+            else if (_filteredQuestions != null &&
+                _filteredQuestions!.isNotEmpty) ...[
+              for (final q in _filteredQuestions!) ...[
+                _buildFilteredQuestionCard(context, q),
+                const SizedBox(height: 10),
+              ],
+            ],
+          ],
+          for (final paper in visiblePapers) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildExamCard(context, paper),
+            ),
+          ],
+          if (visiblePapers.isEmpty &&
+              (_filteredQuestions == null || _filteredQuestions!.isEmpty) &&
+              !_isFilteringQuestions)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  'No matching exam items found for the active filters.',
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilteredQuestionCard(
+    BuildContext context,
+    FilteredExamQuestionItem question,
+  ) {
+    final topicId = question.topicId ?? _selectedTopicId;
+    final topicName = question.topicName ?? _selectedTopicName;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.containerHigh, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  [
+                    if (question.examTitle != null &&
+                        question.examTitle!.isNotEmpty)
+                      question.examTitle!,
+                    if (question.year != null) '${question.year}',
+                    if (question.gradeLevel != null)
+                      'Grade ${question.gradeLevel}',
+                    if (topicName != null && topicName.isNotEmpty) topicName,
+                  ].join(' • '),
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.brandBlue,
+                  ),
+                ),
+              ),
+              if (question.access.isLocked || question.access.isPreview)
+                ContentAccessBadge(access: question.access, compact: true),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            question.text,
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 13,
+              height: 1.45,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (topicId != null && topicId.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => showRelatedShortNotesSheet(
+                    context,
+                    topicId: topicId,
+                    topicName: topicName,
+                    subjectId: question.subjectId ?? widget.subjectId,
+                    subjectName: question.subjectName ?? widget.subjectTitle,
+                    gradeLevel: question.gradeLevel ?? _selectedGradeLevel,
+                    service: _alignmentService,
+                  ),
+                  icon: const Icon(
+                    Icons.menu_book_rounded,
+                    size: 15,
+                    color: AppColors.orange900,
+                  ),
+                  label: const Text(
+                    'Short Notes',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.orange900,
+                    ),
+                  ),
+                ),
+              if (question.examId != null && question.examId!.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () {
+                    if (question.access.requiresPurchase) {
+                      showPurchasePrompt(
+                        context,
+                        contentTitle: question.examTitle ?? 'National Exam',
+                        access: question.access,
+                      );
+                      return;
+                    }
+                    context.push(
+                      '${RouteNames.nationalExamAttempt}'
+                      '?examId=${Uri.encodeComponent(question.examId!)}'
+                      '&title=${Uri.encodeComponent(question.examTitle ?? 'National Exam')}'
+                      '&preview=${question.access.isPreview}',
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.orange500,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Text(
+                      'Open Exam',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -839,6 +1385,9 @@ class _ExamPaperModel {
   final String? actionLabel;
   final String? attemptId;
   final String? score;
+  final int? year;
+  final int? gradeLevel;
+  final List<CurriculumTopic> topics;
   final ContentAccess access;
 
   const _ExamPaperModel({
@@ -850,6 +1399,9 @@ class _ExamPaperModel {
     this.actionLabel,
     this.attemptId,
     this.score,
+    this.year,
+    this.gradeLevel,
+    this.topics = const [],
     this.access = const ContentAccess.free(),
   });
 }

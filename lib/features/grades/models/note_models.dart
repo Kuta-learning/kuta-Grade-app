@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/network/api_endpoints.dart';
 import 'content_access.dart';
+import 'curriculum_topic.dart';
 
 /// Helper to resolve relative backend URLs (e.g. /uploads/...) against the API base URL.
 String resolveBackendUrl(String? rawUrl) {
@@ -25,6 +26,11 @@ class NoteItem {
   final String content;
   final String? pdfUrl;
   final String? imageUrl;
+  final String? topicId;
+  final String? topicName;
+  final String? subjectId;
+  final int? gradeLevel;
+  final int? year;
   final ContentAccess access;
 
   const NoteItem({
@@ -33,6 +39,11 @@ class NoteItem {
     required this.content,
     this.pdfUrl,
     this.imageUrl,
+    this.topicId,
+    this.topicName,
+    this.subjectId,
+    this.gradeLevel,
+    this.year,
     this.access = const ContentAccess.free(),
   });
 
@@ -45,6 +56,22 @@ class NoteItem {
         json['imageUrl'] as String? ??
         json['image'] as String? ??
         json['diagramUrl'] as String?;
+    final topicMap = json['topic'] is Map
+        ? Map<String, dynamic>.from(json['topic'] as Map)
+        : null;
+    final subjectMap = json['subject'] is Map
+        ? Map<String, dynamic>.from(json['subject'] as Map)
+        : null;
+    final rawGrade = json['gradeLevel'] ?? json['grade'];
+    final grade = rawGrade is num
+        ? rawGrade.toInt()
+        : int.tryParse(
+            RegExp(r'\d+').firstMatch(rawGrade?.toString() ?? '')?.group(0) ?? '',
+          );
+    final rawYear = json['year'];
+    final year = rawYear is num
+        ? rawYear.toInt()
+        : int.tryParse(rawYear?.toString() ?? '');
 
     return NoteItem(
       id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
@@ -60,6 +87,13 @@ class NoteItem {
       imageUrl: rawImg != null && rawImg.isNotEmpty
           ? resolveBackendUrl(rawImg)
           : null,
+      topicId: json['topicId']?.toString() ?? topicMap?['id']?.toString(),
+      topicName:
+          json['topicName']?.toString() ?? topicMap?['name']?.toString(),
+      subjectId:
+          json['subjectId']?.toString() ?? subjectMap?['id']?.toString(),
+      gradeLevel: grade,
+      year: year,
       access: ContentAccess.fromJson(json),
     );
   }
@@ -70,6 +104,11 @@ class NoteItem {
     'content': content,
     if (pdfUrl != null) 'pdfUrl': pdfUrl,
     if (imageUrl != null) 'imageUrl': imageUrl,
+    if (topicId != null) 'topicId': topicId,
+    if (topicName != null) 'topicName': topicName,
+    if (subjectId != null) 'subjectId': subjectId,
+    if (gradeLevel != null) 'gradeLevel': gradeLevel,
+    if (year != null) 'year': year,
     if (access.isSpecified) 'access': access.toJson(),
   };
 }
@@ -315,6 +354,12 @@ class ChapterNoteItem {
   final String? pdfUrl;
   final bool isCompleted;
   final int? gradeLevel;
+  final int? year;
+  final String? subjectId;
+  final String? subjectName;
+  final String? topicId;
+  final String? topicName;
+  final List<CurriculumTopic> topics;
   final String? content;
   final List<NoteItem> notes;
   final ContentAccess access;
@@ -329,6 +374,12 @@ class ChapterNoteItem {
     this.pdfUrl,
     this.isCompleted = false,
     this.gradeLevel,
+    this.year,
+    this.subjectId,
+    this.subjectName,
+    this.topicId,
+    this.topicName,
+    this.topics = const [],
     this.content,
     this.notes = const [],
     this.access = const ContentAccess.free(),
@@ -344,6 +395,11 @@ class ChapterNoteItem {
       if (match != null) gradeLevel = int.tryParse(match.group(0)!);
     }
 
+    final rawYear = json['year'];
+    final year = rawYear is num
+        ? rawYear.toInt()
+        : int.tryParse(rawYear?.toString() ?? '');
+
     final rawPdf =
         json['pdfUrl'] as String? ??
         json['downloadUrl'] as String? ??
@@ -351,8 +407,62 @@ class ChapterNoteItem {
 
     final rawNotes = json['notes'] as List<dynamic>? ?? [];
     final notes = rawNotes
-        .map((n) => NoteItem.fromJson(n as Map<String, dynamic>))
+        .whereType<Map>()
+        .map((n) => NoteItem.fromJson(Map<String, dynamic>.from(n)))
         .toList();
+
+    final subjectMap = json['subject'] is Map
+        ? Map<String, dynamic>.from(json['subject'] as Map)
+        : null;
+    final subjectId =
+        json['subjectId']?.toString() ?? subjectMap?['id']?.toString();
+    final subjectName =
+        json['subjectName']?.toString() ?? subjectMap?['name']?.toString();
+
+    final topics = CurriculumTopic.parseTopicList(
+      json,
+      fallbackSubjectId: subjectId,
+      fallbackSubjectName: subjectName,
+    );
+    for (final note in notes) {
+      if ((note.topicId != null && note.topicId!.isNotEmpty) ||
+          (note.topicName != null && note.topicName!.isNotEmpty)) {
+        final exists = topics.any(
+          (t) =>
+              (note.topicId != null && t.id == note.topicId) ||
+              (note.topicName != null &&
+                  t.name.toLowerCase() == note.topicName!.toLowerCase()),
+        );
+        if (!exists) {
+          topics.add(
+            CurriculumTopic(
+              id: note.topicId ?? '',
+              name: note.topicName ?? '',
+              subjectId: note.subjectId ?? subjectId,
+              subjectName: subjectName,
+              gradeLevel: note.gradeLevel ?? gradeLevel,
+              year: note.year ?? year,
+            ),
+          );
+        }
+      }
+    }
+
+    final topicMap = json['topic'] is Map
+        ? Map<String, dynamic>.from(json['topic'] as Map)
+        : null;
+    final resolvedTopicId =
+        json['topicId']?.toString() ??
+        topicMap?['id']?.toString() ??
+        (topics.isNotEmpty && topics.first.id.isNotEmpty
+            ? topics.first.id
+            : null);
+    final resolvedTopicName =
+        json['topicName']?.toString() ??
+        topicMap?['name']?.toString() ??
+        (topics.isNotEmpty && topics.first.name.isNotEmpty
+            ? topics.first.name
+            : null);
 
     final desc =
         json['description'] as String? ??
@@ -360,7 +470,7 @@ class ChapterNoteItem {
         (notes.isNotEmpty ? notes.first.title : '');
 
     return ChapterNoteItem(
-      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
+      id: json['id']?.toString() ?? json['chapterId']?.toString() ?? json['_id']?.toString() ?? '',
       chapterNumber:
           json['chapterNumber']?.toString() ??
           json['order']?.toString() ??
@@ -380,6 +490,12 @@ class ChapterNoteItem {
       isCompleted:
           json['isCompleted'] as bool? ?? json['isRead'] as bool? ?? false,
       gradeLevel: gradeLevel,
+      year: year,
+      subjectId: subjectId,
+      subjectName: subjectName,
+      topicId: resolvedTopicId,
+      topicName: resolvedTopicName,
+      topics: topics,
       content: json['content'] as String?,
       notes: notes,
       access: ContentAccess.fromJson(json),
@@ -396,6 +512,12 @@ class ChapterNoteItem {
     'pdfUrl': pdfUrl,
     'isCompleted': isCompleted,
     if (gradeLevel != null) 'gradeLevel': gradeLevel,
+    if (year != null) 'year': year,
+    if (subjectId != null) 'subjectId': subjectId,
+    if (subjectName != null) 'subjectName': subjectName,
+    if (topicId != null) 'topicId': topicId,
+    if (topicName != null) 'topicName': topicName,
+    if (topics.isNotEmpty) 'topics': topics.map((t) => t.toJson()).toList(),
     if (content != null) 'content': content,
     'notes': notes.map((n) => n.toJson()).toList(),
     if (access.isSpecified) 'access': access.toJson(),
@@ -415,6 +537,7 @@ class SubjectNotesDetail {
   final int? studentGrade;
   final int? selectedGrade;
   final List<int> availableGrades;
+  final List<CurriculumTopic> availableTopics;
   final String? curriculumType;
   final ContentAccess access;
 
@@ -430,6 +553,7 @@ class SubjectNotesDetail {
     this.studentGrade,
     this.selectedGrade,
     this.availableGrades = const [],
+    this.availableTopics = const [],
     this.curriculumType,
     this.access = const ContentAccess.free(),
   });
@@ -500,7 +624,8 @@ class SubjectNotesDetail {
 
     // Parse all chapters
     final allChapters = rawChapters
-        .map((c) => ChapterNoteItem.fromJson(c as Map<String, dynamic>))
+        .whereType<Map>()
+        .map((c) => ChapterNoteItem.fromJson(Map<String, dynamic>.from(c)))
         .toList();
 
     // Ensure only chapters belonging to selectedGrade are displayed (Requirement 3)
@@ -510,6 +635,25 @@ class SubjectNotesDetail {
         if (c.gradeLevel == null) return true;
         return c.gradeLevel == selectedGradeInt;
       }).toList();
+    }
+
+    final availableTopics = CurriculumTopic.parseTopicList(
+      json,
+      fallbackSubjectId: resolvedId,
+      fallbackSubjectName: resolvedTitle,
+    );
+    for (final chapter in displayChapters) {
+      for (final topic in chapter.topics) {
+        final exists = availableTopics.any(
+          (t) =>
+              (topic.id.isNotEmpty && t.id == topic.id) ||
+              (topic.name.isNotEmpty &&
+                  t.name.toLowerCase() == topic.name.toLowerCase()),
+        );
+        if (!exists) {
+          availableTopics.add(topic);
+        }
+      }
     }
 
     return SubjectNotesDetail(
@@ -526,6 +670,7 @@ class SubjectNotesDetail {
       studentGrade: studentGrade,
       selectedGrade: selectedGradeInt,
       availableGrades: availableGrades,
+      availableTopics: availableTopics,
       curriculumType: curriculumType,
       access: ContentAccess.fromJson(json),
     );
@@ -543,6 +688,8 @@ class SubjectNotesDetail {
     if (studentGrade != null) 'studentGrade': studentGrade,
     if (selectedGrade != null) 'selectedGrade': selectedGrade,
     'availableGrades': availableGrades,
+    if (availableTopics.isNotEmpty)
+      'topics': availableTopics.map((t) => t.toJson()).toList(),
     if (curriculumType != null) 'curriculumType': curriculumType,
     if (access.isSpecified) 'access': access.toJson(),
   };
@@ -684,6 +831,11 @@ class LessonDetail {
   final String chapterSubtitle;
   final String chapterNumber;
   final String subject;
+  final String? subjectId;
+  final String? topicId;
+  final String? topicName;
+  final int? year;
+  final List<CurriculumTopic> topics;
   final String gradeLevel;
   final List<String> learningObjectives;
   final String sectionHeading;
@@ -703,6 +855,11 @@ class LessonDetail {
     this.chapterSubtitle = '',
     required this.chapterNumber,
     required this.subject,
+    this.subjectId,
+    this.topicId,
+    this.topicName,
+    this.year,
+    this.topics = const [],
     required this.gradeLevel,
     required this.learningObjectives,
     required this.sectionHeading,
@@ -741,11 +898,18 @@ class LessonDetail {
 
     final rawSubject = json['subject'];
     String subject = '';
+    String? subjectId = json['subjectId']?.toString();
     if (rawSubject is Map) {
       subject = rawSubject['name']?.toString() ?? '';
+      subjectId ??= rawSubject['id']?.toString();
     } else if (rawSubject is String) {
       subject = rawSubject;
     }
+
+    final rawYear = json['year'];
+    final year = rawYear is num
+        ? rawYear.toInt()
+        : int.tryParse(rawYear?.toString() ?? '');
 
     final rawGrade = json['gradeLevel'] ?? json['grade'];
     String gradeLevel;
@@ -877,6 +1041,50 @@ class LessonDetail {
         json['fileSize'] as String? ??
         (resources.isNotEmpty ? resources.first.fileSize : '2.4 MB');
 
+    final topics = CurriculumTopic.parseTopicList(
+      json,
+      fallbackSubjectId: subjectId,
+      fallbackSubjectName: subject,
+    );
+    for (final note in parsedNotes) {
+      if ((note.topicId != null && note.topicId!.isNotEmpty) ||
+          (note.topicName != null && note.topicName!.isNotEmpty)) {
+        final exists = topics.any(
+          (t) =>
+              (note.topicId != null && t.id == note.topicId) ||
+              (note.topicName != null &&
+                  t.name.toLowerCase() == note.topicName!.toLowerCase()),
+        );
+        if (!exists) {
+          topics.add(
+            CurriculumTopic(
+              id: note.topicId ?? '',
+              name: note.topicName ?? '',
+              subjectId: note.subjectId ?? subjectId,
+              subjectName: subject,
+              year: note.year ?? year,
+            ),
+          );
+        }
+      }
+    }
+
+    final topicMap = json['topic'] is Map
+        ? Map<String, dynamic>.from(json['topic'] as Map)
+        : null;
+    final resolvedTopicId =
+        json['topicId']?.toString() ??
+        topicMap?['id']?.toString() ??
+        (topics.isNotEmpty && topics.first.id.isNotEmpty
+            ? topics.first.id
+            : null);
+    final resolvedTopicName =
+        json['topicName']?.toString() ??
+        topicMap?['name']?.toString() ??
+        (topics.isNotEmpty && topics.first.name.isNotEmpty
+            ? topics.first.name
+            : null);
+
     return LessonDetail(
       chapterId: json['chapterId']?.toString() ?? json['id']?.toString() ?? '',
       chapterTitle:
@@ -887,6 +1095,11 @@ class LessonDetail {
       chapterSubtitle: subtitle,
       chapterNumber: chapterNumber,
       subject: subject,
+      subjectId: subjectId,
+      topicId: resolvedTopicId,
+      topicName: resolvedTopicName,
+      year: year,
+      topics: topics,
       gradeLevel: gradeLevel,
       learningObjectives: rawObjectives.map((e) => e.toString()).toList(),
       sectionHeading: json['sectionHeading'] as String? ?? '',
@@ -910,6 +1123,11 @@ class LessonDetail {
     'chapterSubtitle': chapterSubtitle,
     'chapterNumber': chapterNumber,
     'subject': subject,
+    if (subjectId != null) 'subjectId': subjectId,
+    if (topicId != null) 'topicId': topicId,
+    if (topicName != null) 'topicName': topicName,
+    if (year != null) 'year': year,
+    if (topics.isNotEmpty) 'topics': topics.map((t) => t.toJson()).toList(),
     'gradeLevel': gradeLevel,
     'learningObjectives': learningObjectives,
     'sectionHeading': sectionHeading,

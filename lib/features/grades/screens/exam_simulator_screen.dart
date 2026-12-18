@@ -854,8 +854,13 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
           final subjectIdParam = subject.subjectId != null
               ? '&subjectId=${subject.subjectId}'
               : '';
+          final gradeLevel = _dashboardData?.student.gradeLevel;
+          final gradeParam =
+              (gradeLevel != null && gradeLevel > 0)
+              ? '&gradeLevel=$gradeLevel'
+              : '';
           context.push(
-            '${RouteNames.subjectExams}?subject=$encodedSubject&subtitle=$encodedSubtitle$subjectIdParam',
+            '${RouteNames.subjectExams}?subject=$encodedSubject&subtitle=$encodedSubtitle$subjectIdParam$gradeParam',
           );
         },
         borderRadius: BorderRadius.circular(12),

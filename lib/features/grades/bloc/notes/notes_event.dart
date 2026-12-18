@@ -28,13 +28,19 @@ final class SelectGradeLevel extends NotesEvent {
 /// Requests full notes summary and chapters list for a subject view.
 final class LoadSubjectNotesDetail extends NotesEvent {
   final String subjectId;
+
   /// Grade level to filter chapters (e.g. 10 for Grade 10).
   /// Null means fetch for the student's own grade (default backend behaviour).
   final int? gradeLevel;
+
+  /// Optional topic UUID to filter chapters by curriculum topic.
+  final String? topicId;
+
   final bool forceRefresh;
   const LoadSubjectNotesDetail(
     this.subjectId, {
     this.gradeLevel,
+    this.topicId,
     this.forceRefresh = false,
   });
 }

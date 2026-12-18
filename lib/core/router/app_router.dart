@@ -146,10 +146,19 @@ class AppRouter {
                   state.uri.queryParameters['subtitle'] ??
                   'Official National University Entrance Papers';
               final subjectId = state.uri.queryParameters['subjectId'];
+              final topicId = state.uri.queryParameters['topicId'];
+              final topicName = state.uri.queryParameters['topicName'];
+              final yearStr = state.uri.queryParameters['year'];
+              final gradeStr = state.uri.queryParameters['gradeLevel'];
               return SubjectExamsScreen(
                 subjectId: subjectId,
                 subjectTitle: subject,
                 subtitle: subtitle,
+                initialTopicId: topicId,
+                initialTopicName: topicName,
+                initialYear: yearStr != null ? int.tryParse(yearStr) : null,
+                initialGradeLevel:
+                    gradeStr != null ? int.tryParse(gradeStr) : null,
               );
             },
           ),
@@ -209,10 +218,16 @@ class AppRouter {
           final subject = state.uri.queryParameters['subject'] ?? '';
           final gradeLevel = state.uri.queryParameters['gradeLevel'] ?? '';
           final subjectId = state.uri.queryParameters['subjectId'];
+          final topicId = state.uri.queryParameters['topicId'];
+          final topicName = state.uri.queryParameters['topicName'];
+          final yearStr = state.uri.queryParameters['year'];
           return NoteDetailScreen(
             subjectTitle: subject,
             gradeLevel: gradeLevel,
             subjectId: subjectId,
+            initialTopicId: topicId,
+            initialTopicName: topicName,
+            initialYear: yearStr != null ? int.tryParse(yearStr) : null,
           );
         },
       ),
@@ -222,17 +237,25 @@ class AppRouter {
         name: 'lessonDetail',
         builder: (context, state) {
           final subject = state.uri.queryParameters['subject'] ?? '';
+          final subjectId = state.uri.queryParameters['subjectId'] ?? '';
           final gradeLevel = state.uri.queryParameters['gradeLevel'] ?? '';
           final chapterTitle = state.uri.queryParameters['chapterTitle'] ?? '';
           final chapterNumber =
               state.uri.queryParameters['chapterNumber'] ?? '';
           final chapterId = state.uri.queryParameters['chapterId'] ?? '';
+          final topicId = state.uri.queryParameters['topicId'] ?? '';
+          final topicName = state.uri.queryParameters['topicName'] ?? '';
+          final yearStr = state.uri.queryParameters['year'];
           return LessonDetailScreen(
             subject: subject,
+            subjectId: subjectId,
             gradeLevel: gradeLevel,
             chapterTitle: chapterTitle,
             chapterNumber: chapterNumber,
             chapterId: chapterId,
+            topicId: topicId,
+            topicName: topicName,
+            year: yearStr != null ? int.tryParse(yearStr) : null,
           );
         },
       ),
