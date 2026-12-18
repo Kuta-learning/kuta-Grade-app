@@ -197,6 +197,7 @@ class MockNotesService implements NotesService {
   Future<SubjectNotesDetail> getSubjectNotesDetails(
     String subjectId, {
     int? gradeLevel,
+    String? topicId,
   }) async {
     await Future.delayed(const Duration(milliseconds: 150));
     final norm = subjectId.toLowerCase();

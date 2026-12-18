@@ -58,11 +58,15 @@ class ApiNotesService implements NotesService {
   Future<SubjectNotesDetail> getSubjectNotesDetails(
     String subjectId, {
     int? gradeLevel,
+    String? topicId,
   }) async {
     try {
       final queryParams = <String, dynamic>{};
       if (gradeLevel != null) {
         queryParams['grade'] = gradeLevel;
+      }
+      if (topicId != null && topicId.isNotEmpty) {
+        queryParams['topicId'] = topicId;
       }
       final response = await _apiClient.client.get(
         ApiEndpoints.shortNotesSubjectDetail(subjectId),

@@ -15,6 +15,8 @@ import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
+import '../services/topic_alignment_service.dart';
+import '../widgets/topic_alignment_widgets.dart';
 
 /// Takes a national-exam attempt using the authenticated national-exam API.
 /// Matches the live reference screenshot:
@@ -47,6 +49,7 @@ class NationalExamAttemptScreen extends StatefulWidget {
 
 class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   late final NationalExamService _service;
+  final TopicAlignmentService _alignmentService = TopicAlignmentService();
   final Map<String, String> _selectedAnswers = {};
   final Set<String> _flaggedQuestionIds = {};
 
@@ -1011,6 +1014,35 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               ),
             ),
           const SizedBox(height: 16),
+
+          // Related Short Notes for the current question's topic
+          ExamQuestionRelatedNotesCard(
+            topicId: question.topicId ?? attempt.topicId,
+            topicName: question.topicName ?? attempt.topicName,
+            subjectId: question.subjectId ?? attempt.subjectId,
+            subjectName: question.subjectName ?? attempt.subjectName,
+            gradeLevel: question.gradeLevel ?? attempt.gradeLevel,
+            service: _alignmentService,
+            onBeforeNavigate: () async {
+              // Preserve exact exam position and answers before opening Short Note
+              if (attempt.attemptId.isNotEmpty) {
+                await _saveQuestionPosition(
+                  attempt.attemptId,
+                  _currentQuestionIndex,
+                );
+              }
+              await _saveProgress();
+              if (mounted) {
+                setState(() => _isPaused = true);
+              }
+            },
+            onAfterReturn: () {
+              if (mounted) {
+                setState(() => _isPaused = false);
+              }
+            },
+          ),
+          const SizedBox(height: 12),
 
           // 7. Navigation Buttons (Previous & Next Question)
           _buildNavigationRow(isLastQuestion),

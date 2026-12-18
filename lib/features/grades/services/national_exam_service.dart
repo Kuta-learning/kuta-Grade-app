@@ -104,11 +104,15 @@ class NationalExamService {
   Future<List<ExamPaperItem>> getExamsForSubject(
     String subjectId, {
     String order = 'desc',
+    int? gradeLevel,
   }) async {
     try {
       final response = await _apiClient.client.get(
         ApiEndpoints.nationalExamsBySubject(subjectId),
-        queryParameters: {'order': order},
+        queryParameters: {
+          'order': order,
+          if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        },
       );
 
       if (response.statusCode == 200) {

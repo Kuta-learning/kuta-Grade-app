@@ -9,6 +9,8 @@ import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
+import '../services/topic_alignment_service.dart';
+import '../widgets/topic_alignment_widgets.dart';
 
 /// Displays the server-graded result for a submitted national-exam attempt.
 /// Matches the Results screen design: header card, score/accuracy card,
@@ -48,6 +50,7 @@ class NationalExamResultScreen extends StatefulWidget {
 
 class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   late final NationalExamService _service;
+  final TopicAlignmentService _alignmentService = TopicAlignmentService();
   ExamResultReview? _result;
   String? _errorMessage;
   bool _isLoading = true;
@@ -1082,6 +1085,16 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       correctOptionLabel: correctLabel,
       isCorrect: isCorrect,
       explanation: item.explanation,
+      topicId: item.topicId,
+      topicName: item.topicName,
+      subjectId: item.subjectId ?? originalQ?.subjectId ?? _result?.subjectId,
+      subjectName:
+          item.subjectName ?? originalQ?.subjectName ?? _result?.subjectName,
+      examId: item.examId ?? originalQ?.examId,
+      examTitle: item.examTitle ?? originalQ?.examTitle,
+      year: item.year ?? originalQ?.year ?? _result?.year,
+      gradeLevel:
+          item.gradeLevel ?? originalQ?.gradeLevel ?? _result?.gradeLevel,
     );
   }
 
@@ -1288,6 +1301,67 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                   ),
                 ],
               ),
+            ),
+          ],
+
+          if (question.topicId != null && question.topicId!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (question.topicName != null &&
+                    question.topicName!.isNotEmpty)
+                  Expanded(
+                    child: Text(
+                      'Topic: ${question.topicName}',
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  )
+                else
+                  const Spacer(),
+                InkWell(
+                  onTap: () => showRelatedShortNotesSheet(
+                    context,
+                    topicId: question.topicId!,
+                    topicName: question.topicName,
+                    subjectId: question.subjectId ?? _result?.subjectId,
+                    subjectName: question.subjectName ?? _result?.subjectName,
+                    gradeLevel: question.gradeLevel ?? _result?.gradeLevel,
+                    service: _alignmentService,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.menu_book_rounded,
+                          size: 13,
+                          color: AppColors.orange900,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Study Short Note',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.orange900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

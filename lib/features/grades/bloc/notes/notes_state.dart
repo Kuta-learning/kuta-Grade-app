@@ -53,12 +53,14 @@ final class SubjectNotesDetailLoaded extends NotesState {
   final SubjectNotesDetail detail;
   final String subjectId;
   final int? gradeLevel;
+  final String? topicId;
   final String? activeDownloadMessage;
 
   const SubjectNotesDetailLoaded({
     required this.detail,
     this.subjectId = '',
     this.gradeLevel,
+    this.topicId,
     this.activeDownloadMessage,
   });
 
@@ -66,12 +68,14 @@ final class SubjectNotesDetailLoaded extends NotesState {
     SubjectNotesDetail? detail,
     String? subjectId,
     int? gradeLevel,
+    String? topicId,
     String? activeDownloadMessage,
   }) {
     return SubjectNotesDetailLoaded(
       detail: detail ?? this.detail,
       subjectId: subjectId ?? this.subjectId,
       gradeLevel: gradeLevel ?? this.gradeLevel,
+      topicId: topicId ?? this.topicId,
       activeDownloadMessage:
           activeDownloadMessage ?? this.activeDownloadMessage,
     );

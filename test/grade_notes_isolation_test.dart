@@ -49,6 +49,7 @@ class FakeGrade6NotesService implements NotesService {
   Future<SubjectNotesDetail> getSubjectNotesDetails(
     String subjectId, {
     int? gradeLevel,
+    String? topicId,
   }) async {
     return SubjectNotesDetail.fromJson({
       'subjectId': subjectId,

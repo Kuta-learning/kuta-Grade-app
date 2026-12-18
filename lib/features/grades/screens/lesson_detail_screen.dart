@@ -9,7 +9,10 @@ import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/content_access.dart';
+import '../models/national_exam_models.dart';
 import '../models/note_models.dart';
+import '../models/topic_alignment_models.dart';
+import '../services/topic_alignment_service.dart';
 
 import '../widgets/learning_objectives_card.dart';
 import '../widgets/lesson_resource_card.dart';
@@ -24,16 +27,24 @@ class LessonDetailScreen extends StatefulWidget {
   final String chapterTitle;
   final String chapterNumber;
   final String subject;
+  final String subjectId;
   final String gradeLevel;
   final String chapterId;
+  final String topicId;
+  final String topicName;
+  final int? year;
 
   const LessonDetailScreen({
     super.key,
     this.chapterTitle = '',
     this.chapterNumber = '',
     this.subject = '',
+    this.subjectId = '',
     this.gradeLevel = '',
     this.chapterId = '',
+    this.topicId = '',
+    this.topicName = '',
+    this.year,
   });
 
   @override
@@ -42,6 +53,11 @@ class LessonDetailScreen extends StatefulWidget {
 
 class _LessonDetailScreenState extends State<LessonDetailScreen> {
   LessonDetail? _lesson;
+  final TopicAlignmentService _alignmentService = TopicAlignmentService();
+  ExamRecommendationsResponse? _examRecommendations;
+  String? _loadedRecommendationsTopicId;
+  bool _isLoadingRecommendations = false;
+  int _recommendationRequestId = 0;
 
   @override
   void initState() {
@@ -53,14 +69,139 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
           cached.chapterId.isNotEmpty &&
           cached.chapterId == widget.chapterId) {
         _lesson = cached;
+        _maybeLoadExamRecommendations(cached);
       } else {
         _lesson = null;
+        if (widget.topicId.isNotEmpty) {
+          _fetchExamRecommendations(widget.topicId);
+        }
       }
       // Always forceRefresh to fetch fresh backend content, diagrams, resources
       bloc.add(LoadChapterLessonDetail(widget.chapterId, forceRefresh: true));
     } catch (_) {
       // BlocProvider unavailable — error shown via NotesError state
+      if (widget.topicId.isNotEmpty) {
+        _fetchExamRecommendations(widget.topicId);
+      }
     }
+  }
+
+  String? _resolveTopicId(LessonDetail? lesson) {
+    if (lesson?.topicId != null && lesson!.topicId!.isNotEmpty) {
+      return lesson.topicId;
+    }
+    if (lesson != null) {
+      for (final t in lesson.topics) {
+        if (t.id.isNotEmpty) return t.id;
+      }
+    }
+    if (widget.topicId.isNotEmpty) return widget.topicId;
+    return null;
+  }
+
+  String _resolveTopicName(LessonDetail? lesson) {
+    if (lesson?.topicName != null && lesson!.topicName!.isNotEmpty) {
+      return lesson.topicName!;
+    }
+    if (lesson != null) {
+      for (final t in lesson.topics) {
+        if (t.name.isNotEmpty) return t.name;
+      }
+    }
+    if (_examRecommendations?.topic?.name.isNotEmpty == true) {
+      return _examRecommendations!.topic!.name;
+    }
+    return widget.topicName;
+  }
+
+  int? _parseGradeLevel(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final match = RegExp(r'\d+').firstMatch(raw);
+    return match != null ? int.tryParse(match.group(0)!) : null;
+  }
+
+  void _maybeLoadExamRecommendations(LessonDetail lesson) {
+    if (lesson.access.requiresPurchase || lesson.access.isPreview) return;
+    final topicId = _resolveTopicId(lesson);
+    if (topicId == null || topicId.isEmpty) return;
+    if (_loadedRecommendationsTopicId == topicId &&
+        _examRecommendations != null) {
+      return;
+    }
+    _fetchExamRecommendations(topicId);
+  }
+
+  Future<void> _fetchExamRecommendations(String topicId) async {
+    final reqId = ++_recommendationRequestId;
+    setState(() {
+      _isLoadingRecommendations = true;
+      if (_loadedRecommendationsTopicId != topicId) {
+        _examRecommendations = null;
+      }
+    });
+
+    try {
+      final res = await _alignmentService.getExamRecommendationsByTopic(
+        topicId,
+      );
+      if (!mounted || reqId != _recommendationRequestId) return;
+      setState(() {
+        _examRecommendations = res;
+        _loadedRecommendationsTopicId = topicId;
+        _isLoadingRecommendations = false;
+      });
+    } catch (_) {
+      if (!mounted || reqId != _recommendationRequestId) return;
+      setState(() {
+        _isLoadingRecommendations = false;
+      });
+    }
+  }
+
+  void _openRecommendedExam(RecommendedExamItem exam) {
+    if (exam.id.isEmpty) return;
+    if (exam.access.requiresPurchase) {
+      showPurchasePrompt(
+        context,
+        contentTitle: exam.title,
+        access: exam.access,
+      );
+      return;
+    }
+    final isPreview = exam.access.isPreview;
+    context.push(
+      '${RouteNames.nationalExamAttempt}'
+      '?examId=${Uri.encodeComponent(exam.id)}'
+      '&title=${Uri.encodeComponent(exam.title)}'
+      '&preview=$isPreview',
+    );
+  }
+
+  void _openTopicFilteredExams(LessonDetail lesson) {
+    final topicId = _resolveTopicId(lesson) ?? '';
+    final topicName = _resolveTopicName(lesson);
+    final subjectId =
+        (lesson.subjectId != null && lesson.subjectId!.isNotEmpty)
+        ? lesson.subjectId!
+        : widget.subjectId;
+    final subjectName = lesson.subject.isNotEmpty
+        ? lesson.subject
+        : widget.subject;
+    final gradeNum =
+        _parseGradeLevel(lesson.gradeLevel) ??
+        _parseGradeLevel(widget.gradeLevel);
+    final year = lesson.year ?? widget.year;
+
+    if (subjectId.isEmpty) return;
+    context.push(
+      '${RouteNames.subjectExams}'
+      '?subject=${Uri.encodeComponent(subjectName)}'
+      '&subjectId=${Uri.encodeComponent(subjectId)}'
+      '${topicId.isNotEmpty ? '&topicId=${Uri.encodeComponent(topicId)}' : ''}'
+      '${topicName.isNotEmpty ? '&topicName=${Uri.encodeComponent(topicName)}' : ''}'
+      '${gradeNum != null ? '&gradeLevel=$gradeNum' : ''}'
+      '${year != null ? '&year=$year' : ''}',
+    );
   }
 
   void _onDownloadResource(LessonResource res) {
@@ -160,6 +301,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                   if (state is LessonDetailLoaded &&
                       state.chapterId == widget.chapterId) {
                     setState(() => _lesson = state.lesson);
+                    _maybeLoadExamRecommendations(state.lesson);
                     // Never record reading progress for locked paid content.
                     if (!state.lesson.access.requiresPurchase &&
                         !state.lesson.access.isPreview) {
@@ -353,6 +495,8 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                 const SizedBox(height: 24),
               ],
 
+              _buildRelatedExamsSection(lesson),
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -393,6 +537,315 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildRelatedExamsSection(LessonDetail lesson) {
+    final topicId = _resolveTopicId(lesson);
+    if (topicId == null || topicId.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final topicName = _resolveTopicName(lesson);
+    final subjectId =
+        (lesson.subjectId != null && lesson.subjectId!.isNotEmpty)
+        ? lesson.subjectId!
+        : widget.subjectId;
+    final rec = _loadedRecommendationsTopicId == topicId
+        ? _examRecommendations
+        : null;
+    final exams = rec?.exams ?? const <RecommendedExamItem>[];
+    final questions = rec?.sampleQuestions ?? const <FilteredExamQuestionItem>[];
+
+    if (!_isLoadingRecommendations &&
+        exams.isEmpty &&
+        questions.isEmpty &&
+        subjectId.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                topicName.isNotEmpty
+                    ? 'Related Exams • $topicName'
+                    : 'Related Exams',
+                style: const TextStyle(
+                  fontFamily: AppTypography.fontFamilyPoppins,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.headlineDark,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+            if (subjectId.isNotEmpty)
+              TextButton(
+                onPressed: () => _openTopicFilteredExams(lesson),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'Filter All',
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.orange900,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_isLoadingRecommendations && rec == null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.borderVariant.withValues(alpha: 0.6),
+              ),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.orange500,
+                ),
+              ),
+            ),
+          )
+        else ...[
+          for (final exam in exams) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.borderVariant.withValues(alpha: 0.6),
+                ),
+                boxShadow: AppElevation.cardLow,
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _openRecommendedExam(exam),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEDE4),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.quiz_outlined,
+                          color: AppColors.orange500,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              exam.title,
+                              style: const TextStyle(
+                                fontFamily: AppTypography.fontFamilyPoppins,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.headlineDark,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if (exam.year != null) '${exam.year}',
+                                if (exam.gradeLevel != null)
+                                  'Grade ${exam.gradeLevel}',
+                                if (exam.matchingQuestionsCount != null)
+                                  '${exam.matchingQuestionsCount} Topic Qs'
+                                else if (exam.totalQuestions != null)
+                                  '${exam.totalQuestions} Qs',
+                              ].join(' • '),
+                              style: const TextStyle(
+                                fontFamily: AppTypography.fontFamilyOpenSans,
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (exam.access.isLocked || exam.access.isPreview)
+                        ContentAccessBadge(access: exam.access, compact: true)
+                      else
+                        const Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 14,
+                          color: AppColors.orange900,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+          for (final q in questions.take(3)) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.borderVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        [
+                          if (q.examTitle != null && q.examTitle!.isNotEmpty)
+                            q.examTitle!
+                          else
+                            'Sample Question',
+                          if (q.year != null) '${q.year}',
+                        ].join(' • '),
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.orange900,
+                        ),
+                      ),
+                      if (q.examId != null && q.examId!.isNotEmpty)
+                        InkWell(
+                          onTap: () {
+                            if (q.access.requiresPurchase) {
+                              showPurchasePrompt(
+                                context,
+                                contentTitle: q.examTitle ?? 'National Exam',
+                                access: q.access,
+                              );
+                              return;
+                            }
+                            context.push(
+                              '${RouteNames.nationalExamAttempt}'
+                              '?examId=${Uri.encodeComponent(q.examId!)}'
+                              '&title=${Uri.encodeComponent(q.examTitle ?? 'National Exam')}'
+                              '&preview=${q.access.isPreview}',
+                            );
+                          },
+                          child: const Text(
+                            'Open Exam →',
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.brandBlue,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    q.text,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 12.5,
+                      height: 1.45,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (exams.isEmpty && questions.isEmpty && subjectId.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.borderVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Browse exams and questions filtered by this topic.',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () => _openTopicFilteredExams(lesson),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.orange500,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Text(
+                      'Explore Exams',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        const SizedBox(height: 20),
       ],
     );
   }
