@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,10 +7,12 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
 import '../services/auth_service.dart';
+import '../utils/auth_validators.dart';
 import '../widgets/animated_auth_background.dart';
 
 /// Screen allowing the user to enter and confirm their new password
@@ -45,6 +48,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   Future<void> _handleResetPassword() async {
+    if (widget.email.trim().isEmpty || widget.resetToken.trim().isEmpty) {
+      AppSnackBar.showError(
+        context,
+        'Reset session expired or incomplete. Please request a new code.',
+      );
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     setState(() => _isLoading = true);
@@ -90,8 +100,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   Widget build(BuildContext context) {
     final badgeSize = ResponsiveLayout.size(context, 80.0, min: 64.0);
 
-    return Scaffold(
-      backgroundColor: AppColors.surfaceApp,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightSurfaceStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surfaceApp,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -171,7 +183,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               : 300.0,
                         ),
                         child: Text(
-                          'Your new password must be at least 8 characters long.',
+                          'Your new password must be at least 8 characters with a mix of letters and numbers.',
                           textAlign: TextAlign.center,
                           style: AppTypography.bodyLg
                               .copyWith(
@@ -220,15 +232,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                     _obscurePassword = !_obscurePassword;
                                   });
                                 },
-                                validator: (val) {
-                                  if (val == null || val.isEmpty) {
-                                    return 'Please enter a new password';
-                                  }
-                                  if (val.length < 8) {
-                                    return 'Password must be at least 8 characters';
-                                  }
-                                  return null;
-                                },
+                                validator: (val) =>
+                                    AuthValidators.validateStrongPassword(
+                                      val,
+                                      emptyMessage:
+                                          'Please enter a new password',
+                                    ),
                               ),
 
                               ResponsiveLayout.vGap(context, 18),
@@ -245,15 +254,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                         !_obscureConfirmPassword;
                                   });
                                 },
-                                validator: (val) {
-                                  if (val == null || val.isEmpty) {
-                                    return 'Please confirm your new password';
-                                  }
-                                  if (val != _passwordController.text) {
-                                    return 'Passwords do not match';
-                                  }
-                                  return null;
-                                },
+                                validator: (val) =>
+                                    AuthValidators.validateConfirmPassword(
+                                      val,
+                                      _passwordController.text,
+                                    ),
                               ),
 
                               ResponsiveLayout.vGap(context, 24),
@@ -272,7 +277,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       // ==========================================
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: _handleBackToLogin,
+                        onTap: _isLoading ? null : _handleBackToLogin,
                         child: Padding(
                           padding: ResponsiveLayout.symmetric(
                             context,
@@ -315,7 +320,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       // 5. FOOTER COPYRIGHT
                       // ==========================================
                       Text(
-                        '© 2024 Kuta Learning. All rights reserved.',
+                        '© 2026 Kuta Learning. All rights reserved.',
                         textAlign: TextAlign.center,
                         style: AppTypography.captionSm
                             .copyWith(
@@ -334,6 +339,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

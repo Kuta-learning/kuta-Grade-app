@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/academic_stream.dart';
@@ -7,6 +8,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/grade_level.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/academic_selection/academic_selection_bloc.dart';
@@ -80,31 +82,21 @@ class _GradeSelectionView extends StatelessWidget {
     return BlocConsumer<AcademicSelectionBloc, AcademicSelectionState>(
       listener: (context, state) async {
         if (state.status == AcademicSelectionStatus.success) {
-          // Flow: Registration -> Onboarding (Grade & Stream Selection) -> Login
-          final email = state.updatedUser?.email ?? '';
-
-          AuthBloc? authBloc;
-          try {
-            authBloc = context.read<AuthBloc>();
-          } catch (_) {}
-
-          final bloc = authBloc;
-          if (bloc != null) {
-            // Clear temporary onboarding session so student logs in fresh
-            await bloc.authService.logout();
-            bloc.add(const LogoutRequested());
-          }
+          // Flow: Registration / Google -> Academic Selection -> Dashboard
+          // Session token is already active and updated in storage via
+          // updateAcademicProfile(), so enter the dashboard directly.
+          final user = state.updatedUser;
+          final destination = (user != null && user.isKgStudent)
+              ? RouteNames.kgHome
+              : RouteNames.grade12MatricExam;
 
           if (!context.mounted) return;
           AppSnackBar.showSuccess(
             context,
-            'Account setup completed! Please log in with your credentials.',
-            title: 'Welcome to Kuta',
+            'Account setup completed! Welcome to Kuta Learning.',
+            title: 'You\'re All Set',
           );
-          final loginUri = email.isNotEmpty
-              ? '${RouteNames.login}?registered=true&email=${Uri.encodeComponent(email)}'
-              : '${RouteNames.login}?registered=true';
-          context.go(loginUri);
+          context.go(destination);
         } else if (state.status == AcademicSelectionStatus.failure &&
             state.errorMessage != null) {
           AppSnackBar.showError(context, state.errorMessage!);
@@ -113,8 +105,10 @@ class _GradeSelectionView extends StatelessWidget {
       builder: (context, state) {
         final isSubmitting = state.status == AcademicSelectionStatus.submitting;
 
-        return Scaffold(
-          backgroundColor: AppColors.surfaceApp,
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AppTheme.lightSurfaceStatusBar,
+          child: Scaffold(
+            backgroundColor: AppColors.surfaceApp,
           body: SafeArea(
             child: Column(
               children: [
@@ -163,6 +157,7 @@ class _GradeSelectionView extends StatelessWidget {
                 _buildBottomCta(context, state, isSubmitting),
               ],
             ),
+          ),
           ),
         );
       },

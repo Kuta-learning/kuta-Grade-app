@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
@@ -34,6 +35,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     (_) => TextEditingController(),
   );
   final List<FocusNode> _focusNodes = List.generate(
+    _otpLength,
+    (_) => FocusNode(),
+  );
+  final List<FocusNode> _keyListenerFocusNodes = List.generate(
     _otpLength,
     (_) => FocusNode(),
   );
@@ -76,34 +81,45 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     for (final f in _focusNodes) {
       f.dispose();
     }
+    for (final kf in _keyListenerFocusNodes) {
+      kf.dispose();
+    }
     super.dispose();
   }
 
   String get _currentOtp => _controllers.map((c) => c.text).join();
 
   void _onDigitChanged(int index, String value) {
-    // Check if pasted multiple digits
-    if (value.length > 1) {
-      final digits = value.replaceAll(RegExp(r'\D'), '');
-      if (digits.isNotEmpty) {
-        for (int i = 0; i < _otpLength; i++) {
-          if (i < digits.length) {
-            _controllers[i].text = digits[i];
-          }
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+
+    // Multi-digit paste / SMS autofill across boxes
+    if (digits.length > 2 || (index == 0 && digits.length == _otpLength)) {
+      for (int i = 0; i < _otpLength; i++) {
+        if (i < digits.length) {
+          _controllers[i].text = digits[i];
         }
-        final targetIndex = (digits.length >= _otpLength)
-            ? _otpLength - 1
-            : digits.length;
-        _focusNodes[targetIndex].requestFocus();
-        if (digits.length >= _otpLength) {
-          _handleVerify();
-        }
-        setState(() {});
-        return;
       }
+      final targetIndex = (digits.length >= _otpLength)
+          ? _otpLength - 1
+          : digits.length;
+      _focusNodes[targetIndex].requestFocus();
+      if (_currentOtp.length == _otpLength) {
+        _handleVerify();
+      }
+      setState(() {});
+      return;
     }
 
-    if (value.isNotEmpty) {
+    // Typing a digit into an already-filled box replaces it cleanly.
+    if (digits.length == 2) {
+      final newDigit = digits[1];
+      _controllers[index].value = TextEditingValue(
+        text: newDigit,
+        selection: const TextSelection.collapsed(offset: 1),
+      );
+    }
+
+    if (digits.isNotEmpty) {
       if (index < _otpLength - 1) {
         _focusNodes[index + 1].requestFocus();
       } else {
@@ -117,6 +133,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   }
 
   Future<void> _handleVerify() async {
+    if (widget.email.trim().isEmpty) {
+      AppSnackBar.showError(
+        context,
+        'Missing email address. Please restart password recovery.',
+      );
+      return;
+    }
+
     final otp = _currentOtp.trim();
     if (otp.length < _otpLength) {
       AppSnackBar.showError(
@@ -163,6 +187,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   }
 
   Future<void> _handleResend() async {
+    if (widget.email.trim().isEmpty) {
+      AppSnackBar.showError(
+        context,
+        'Missing email address. Please restart password recovery.',
+      );
+      return;
+    }
     if (_secondsRemaining > 0 || _isResending) return;
 
     setState(() => _isResending = true);
@@ -214,8 +245,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     final formattedTime = '00:${_secondsRemaining.toString().padLeft(2, '0')}';
     final badgeSize = ResponsiveLayout.size(context, 80.0, min: 64.0);
 
-    return Scaffold(
-      backgroundColor: AppColors.surfaceApp,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightSurfaceStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surfaceApp,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -306,7 +339,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                             children: [
                               const TextSpan(
                                 text:
-                                    "We've sent a 6-digit verification code to\n",
+                                    "We've sent a 6-digit verification code to ",
                               ),
                               TextSpan(
                                 text: widget.email.isNotEmpty
@@ -425,35 +458,44 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                                 .responsive(context),
                                           ),
                                           GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
                                             onTap: _isResending
                                                 ? null
                                                 : _handleResend,
-                                            child: _isResending
-                                                ? const SizedBox(
-                                                    width: 14,
-                                                    height: 14,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                          color: Color(
-                                                            0xFF2563EB,
-                                                          ),
-                                                        ),
-                                                  )
-                                                : Text(
-                                                    'Resend Code',
-                                                    style: AppTypography
-                                                        .labelMdSemiBold
-                                                        .copyWith(
-                                                          color: const Color(
-                                                            0xFF2563EB,
-                                                          ),
-                                                          fontSize: 13.5,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        )
-                                                        .responsive(context),
+                                            child: Padding(
+                                              padding:
+                                                  ResponsiveLayout.symmetric(
+                                                    context,
+                                                    horizontal: 4.0,
+                                                    vertical: 6.0,
                                                   ),
+                                              child: _isResending
+                                                  ? const SizedBox(
+                                                      width: 14,
+                                                      height: 14,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: Color(
+                                                              0xFF2563EB,
+                                                            ),
+                                                          ),
+                                                    )
+                                                  : Text(
+                                                      'Resend Code',
+                                                      style: AppTypography
+                                                          .labelMdSemiBold
+                                                          .copyWith(
+                                                            color: const Color(
+                                                              0xFF2563EB,
+                                                            ),
+                                                            fontSize: 13.5,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          )
+                                                          .responsive(context),
+                                                    ),
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -475,7 +517,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       // ==========================================
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: _handleBackToLogin,
+                        onTap: (_isLoading || _isResending)
+                            ? null
+                            : _handleBackToLogin,
                         child: Padding(
                           padding: ResponsiveLayout.symmetric(
                             context,
@@ -518,7 +562,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       // 5. FOOTER COPYRIGHT
                       // ==========================================
                       Text(
-                        '© 2024 Kuta Learning. All rights reserved.',
+                        '© 2026 Kuta Learning. All rights reserved.',
                         textAlign: TextAlign.center,
                         style: AppTypography.captionSm
                             .copyWith(
@@ -537,6 +581,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -582,7 +627,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     final isFilled = controller.text.isNotEmpty;
 
     return KeyboardListener(
-      focusNode: FocusNode(), // auxiliary node for key interception
+      focusNode: _keyListenerFocusNodes[index],
       onKeyEvent: (event) {
         if (event is KeyDownEvent &&
             event.logicalKey == LogicalKeyboardKey.backspace) {
@@ -598,7 +643,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         focusNode: focusNode,
         keyboardType: TextInputType.number,
         textAlign: TextAlign.center,
-        maxLength: 1,
         style: AppTypography.headlineMd
             .copyWith(
               fontSize: 20,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
@@ -9,6 +10,7 @@ import '../../../core/constants/asset_constants.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 
 /// Onboarding screen displaying key product highlights matching the reference design.
@@ -53,7 +55,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _OnboardingPageData(
         title: 'Excel in Your Exams',
         description:
-            'Personalized learning paths for Grade 6 to 8. Master complex topics with interactive practice and expert guidance.',
+            'Personalized learning paths for Grade 6, 8 & 12. Master complex topics with interactive practice and expert guidance.',
         imageAsset: AssetConstants.onboardingImage1,
       ),
 
@@ -124,8 +126,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.surfaceApp,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightSurfaceStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surfaceApp,
       body: SafeArea(
         child: Column(
           children: [
@@ -151,6 +155,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             _buildPrimaryCta(context),
           ],
         ),
+      ),
       ),
     );
   }

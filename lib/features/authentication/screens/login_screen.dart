@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -8,9 +9,11 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
+import '../utils/auth_validators.dart';
 import '../widgets/animated_auth_background.dart';
 
 /// Unified Login Screen designed to match the reference design.
@@ -44,6 +47,16 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     if (widget.prefillEmail != null && widget.prefillEmail!.trim().isNotEmpty) {
       _emailController.text = widget.prefillEmail!.trim();
+    }
+    if (widget.isJustRegistered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AppSnackBar.showSuccess(
+          context,
+          'Account created! Log in with your credentials to continue.',
+          title: 'Account Ready',
+        );
+      });
     }
   }
 
@@ -90,8 +103,10 @@ class _LoginScreenState extends State<LoginScreen> {
         builder: (context, state) {
           final isLoading = state is AuthLoading;
 
-          return Scaffold(
-            backgroundColor: AppColors.surfaceApp,
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: AppTheme.lightSurfaceStatusBar,
+            child: Scaffold(
+              backgroundColor: AppColors.surfaceApp,
             body: Stack(
               fit: StackFit.expand,
               children: [
@@ -210,16 +225,28 @@ class _LoginScreenState extends State<LoginScreen> {
                                     Align(
                                       alignment: Alignment.centerRight,
                                       child: GestureDetector(
-                                        onTap: _handleForgotPassword,
-                                        child: Text(
-                                          'Forgot Password?',
-                                          style: AppTypography.labelMdSemiBold
-                                              .copyWith(
-                                                color: const Color(0xFF2563EB),
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w600,
-                                              )
-                                              .responsive(context),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: isLoading
+                                            ? null
+                                            : _handleForgotPassword,
+                                        child: Padding(
+                                          padding: ResponsiveLayout.symmetric(
+                                            context,
+                                            horizontal: 4.0,
+                                            vertical: 6.0,
+                                          ),
+                                          child: Text(
+                                            'Forgot Password?',
+                                            style: AppTypography.labelMdSemiBold
+                                                .copyWith(
+                                                  color: const Color(
+                                                    0xFF2563EB,
+                                                  ),
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                )
+                                                .responsive(context),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -319,17 +346,26 @@ class _LoginScreenState extends State<LoginScreen> {
                                       .responsive(context),
                                 ),
                                 GestureDetector(
-                                  onTap: () =>
-                                      context.push(RouteNames.register),
-                                  child: Text(
-                                    'Sign up for free',
-                                    style: AppTypography.labelMdSemiBold
-                                        .copyWith(
-                                          color: const Color(0xFF2563EB),
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        )
-                                        .responsive(context),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: isLoading
+                                      ? null
+                                      : () => context.push(RouteNames.register),
+                                  child: Padding(
+                                    padding: ResponsiveLayout.symmetric(
+                                      context,
+                                      horizontal: 4.0,
+                                      vertical: 6.0,
+                                    ),
+                                    child: Text(
+                                      'Sign up for free',
+                                      style: AppTypography.labelMdSemiBold
+                                          .copyWith(
+                                            color: const Color(0xFF2563EB),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          )
+                                          .responsive(context),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -341,6 +377,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           );
         },
@@ -375,18 +412,7 @@ class _LoginScreenState extends State<LoginScreen> {
       style: AppTypography.bodyXl
           .copyWith(fontSize: 15)
           .responsive(context),
-      validator: (val) {
-        if (val == null || val.trim().isEmpty) {
-          return 'Please enter your email';
-        }
-        final emailRegex = RegExp(
-          r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
-        );
-        if (!emailRegex.hasMatch(val.trim())) {
-          return 'Please enter a valid email address (e.g. student@kuta.com)';
-        }
-        return null;
-      },
+      validator: AuthValidators.validateEmail,
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.inputFill,
@@ -451,15 +477,7 @@ class _LoginScreenState extends State<LoginScreen> {
       style: AppTypography.bodyXl
           .copyWith(fontSize: 15)
           .responsive(context),
-      validator: (val) {
-        if (val == null || val.isEmpty) {
-          return 'Please enter your password';
-        }
-        if (val.length < 8) {
-          return 'Password must be at least 8 characters';
-        }
-        return null;
-      },
+      validator: AuthValidators.validateLoginPassword,
       decoration: InputDecoration(
         filled: true,
         fillColor: AppColors.inputFill,

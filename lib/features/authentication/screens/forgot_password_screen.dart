@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
 import '../services/auth_service.dart';
+import '../utils/auth_validators.dart';
 import '../widgets/animated_auth_background.dart';
 
 /// Forgot Password screen designed to match the reference design specification.
@@ -36,7 +39,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> _handleSendInstructions() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
     setState(() => _isLoading = true);
 
     try {
@@ -82,8 +85,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     final badgeSize = ResponsiveLayout.size(context, 80.0, min: 64.0);
 
-    return Scaffold(
-      backgroundColor: AppColors.surfaceApp,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightSurfaceStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surfaceApp,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -167,7 +172,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               : 310.0,
                         ),
                         child: Text(
-                          "No worries! Enter your school email address and we'll send you instructions to reset your password.",
+                          "No worries! Enter your email address and we'll send you instructions to reset your password.",
                           textAlign: TextAlign.center,
                           style: AppTypography.bodyLg
                               .copyWith(
@@ -238,16 +243,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                       fontSize: 15,
                                     )
                                     .responsive(context),
-                                validator: (val) {
-                                  if (val == null || val.trim().isEmpty) {
-                                    return 'Please enter your email';
-                                  }
-                                  if (!val.contains('@') ||
-                                      !val.contains('.')) {
-                                    return 'Please enter a valid email address';
-                                  }
-                                  return null;
-                                },
+                                validator: AuthValidators.validateEmail,
                                 decoration: InputDecoration(
                                   filled: true,
                                   fillColor: AppColors.inputFill,
@@ -342,7 +338,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       // ==========================================
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: _handleBackToLogin,
+                        onTap: _isLoading ? null : _handleBackToLogin,
                         child: Padding(
                           padding: ResponsiveLayout.symmetric(
                             context,
@@ -385,7 +381,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       // 5. FOOTER COPYRIGHT
                       // ==========================================
                       Text(
-                        '© 2024 Kuta Learning. All rights reserved.',
+                        '© 2026 Kuta Learning. All rights reserved.',
                         textAlign: TextAlign.center,
                         style: AppTypography.captionSm
                             .copyWith(
@@ -404,6 +400,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -8,9 +9,11 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/auth_bloc.dart';
+import '../utils/auth_validators.dart';
 import '../widgets/animated_auth_background.dart';
 
 /// Registration / Sign Up screen designed to match the Figma CSS specification.
@@ -86,8 +89,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: BlocBuilder<AuthBloc, AuthState>(
         builder: (context, authState) {
           final isLoading = authState is AuthLoading;
-          return Scaffold(
-            backgroundColor: AppColors.surfaceApp,
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: AppTheme.lightSurfaceStatusBar,
+            child: Scaffold(
+              backgroundColor: AppColors.surfaceApp,
             body: Stack(
               fit: StackFit.expand,
               children: [
@@ -171,25 +176,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   hintText: 'John Doe',
                                   prefixIcon: AppIcons.person,
                                   keyboardType: TextInputType.name,
-                                  validator: (val) {
-                                    if (val == null || val.trim().isEmpty) {
-                                      return 'Please enter your full name';
-                                    }
-                                    final trimmed = val.trim();
-                                    if (trimmed.length < 2) {
-                                      return 'Name must be at least 2 characters';
-                                    }
-                                    if (trimmed.length > 50) {
-                                      return 'Name must be 50 characters or fewer';
-                                    }
-                                    final nameRegex = RegExp(
-                                      r"^[a-zA-Z\s\-'.]+$",
-                                    );
-                                    if (!nameRegex.hasMatch(trimmed)) {
-                                      return 'Name should only contain letters and spaces';
-                                    }
-                                    return null;
-                                  },
+                                  validator: AuthValidators.validateName,
                                 ),
 
                                 ResponsiveLayout.vGap(
@@ -204,18 +191,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   hintText: 'student@example.com',
                                   prefixIcon: AppIcons.email,
                                   keyboardType: TextInputType.emailAddress,
-                                  validator: (val) {
-                                    if (val == null || val.trim().isEmpty) {
-                                      return 'Please enter your email';
-                                    }
-                                    final emailRegex = RegExp(
-                                      r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
-                                    );
-                                    if (!emailRegex.hasMatch(val.trim())) {
-                                      return 'Please enter a valid email address';
-                                    }
-                                    return null;
-                                  },
+                                  validator: AuthValidators.validateEmail,
                                 ),
 
                                 ResponsiveLayout.vGap(
@@ -317,13 +293,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                           .responsive(context),
                                     ),
                                     GestureDetector(
-                                      onTap: () =>
-                                          context.push(RouteNames.login),
-                                      child: Text(
-                                        'Login',
-                                        style: AppTypography
-                                            .labelMdSemiBold
-                                            .responsive(context),
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: isLoading
+                                          ? null
+                                          : () => context.push(RouteNames.login),
+                                      child: Padding(
+                                        padding: ResponsiveLayout.symmetric(
+                                          context,
+                                          horizontal: 4.0,
+                                          vertical: 6.0,
+                                        ),
+                                        child: Text(
+                                          'Login',
+                                          style: AppTypography
+                                              .labelMdSemiBold
+                                              .responsive(context),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -378,6 +363,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           );
         },
@@ -471,21 +457,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return TextFormField(
       controller: _passwordController,
       obscureText: _obscurePassword,
-      validator: (val) {
-        if (val == null || val.isEmpty) {
-          return 'Please enter a password';
-        }
-        if (val.length < 8) {
-          return 'Password must be at least 8 characters';
-        }
-        if (!RegExp(r'[a-zA-Z]').hasMatch(val)) {
-          return 'Password must contain at least one letter';
-        }
-        if (!RegExp(r'[0-9]').hasMatch(val)) {
-          return 'Password must contain at least one number';
-        }
-        return null;
-      },
+      validator: AuthValidators.validateStrongPassword,
       style: AppTypography.bodyXl.responsive(context),
       decoration: InputDecoration(
         filled: true,
