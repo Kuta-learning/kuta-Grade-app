@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/responsive_layout.dart';
 
 import '../models/profile_model.dart';
 import 'profile_avatar.dart';
@@ -22,7 +23,9 @@ class ProfileHeaderCard extends StatelessWidget {
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 18.0, min: 14.0),
+        ),
         border: Border.all(
           color: const Color(0xFFE5E7EB),
           width: 1.0,
@@ -35,42 +38,48 @@ class ProfileHeaderCard extends StatelessWidget {
           ),
         ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+      padding: ResponsiveLayout.symmetric(
+        context,
+        horizontal: 20,
+        vertical: 22,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           ProfileAvatar(
             profile: profile,
-            size: 96,
+            size: ResponsiveLayout.size(context, 96.0, min: 80.0),
             onEditTapped: onEditTapped,
           ),
-          const SizedBox(height: 16),
+          ResponsiveLayout.vGap(context, 16),
           Text(
             _displayName,
-            style: AppTypography.headlineLg.copyWith(
-              color: const Color(0xFF1E293B),
-              letterSpacing: -0.3,
-            ),
+            style: AppTypography.headlineLg
+                .copyWith(
+                  color: const Color(0xFF1E293B),
+                  letterSpacing: -0.3,
+                )
+                .responsive(context),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 6),
+          ResponsiveLayout.vGap(context, 6),
           Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
+              Icon(
                 Icons.school_outlined,
-                size: 19,
-                color: Color(0xFFB45309), // Warm orange-brown
+                size: ResponsiveLayout.size(context, 19.0, min: 17.0),
+                color: const Color(0xFFB45309), // Warm orange-brown
               ),
-              const SizedBox(width: 6),
+              ResponsiveLayout.hGap(context, 6),
               Flexible(
                 child: Text(
                   _subtitle,
-                  style: AppTypography.bodyMdMedium.copyWith(
-                    color: const Color(0xFF475569),
-                  ),
+                  style: AppTypography.bodyMdMedium
+                      .copyWith(color: const Color(0xFF475569))
+                      .responsive(context),
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -92,4 +101,3 @@ class ProfileHeaderCard extends StatelessWidget {
     return '$grade • $school';
   }
 }
-

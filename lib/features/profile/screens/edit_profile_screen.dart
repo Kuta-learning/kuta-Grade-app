@@ -6,6 +6,7 @@ import '../../../core/constants/academic_stream.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/constants/grade_level.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../authentication/bloc/auth_bloc.dart';
 import '../../authentication/services/auth_service.dart';
@@ -125,65 +126,90 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (gradeOrStreamChanged) {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: Text(
-            'Change Grade or Stream?',
-            style: AppTypography.titleMd.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
+        builder: (ctx) {
+          final dialogRadius = BorderRadius.circular(
+            ResponsiveLayout.size(ctx, 16.0, min: 12.0),
+          );
+          final buttonRadius = BorderRadius.circular(
+            ResponsiveLayout.size(ctx, 10.0, min: 8.0),
+          );
+          final actionLabelStyle = AppTypography.labelMd
+              .copyWith(
+                fontFamily: AppTypography.fontFamilyPoppins,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(ctx);
+          return AlertDialog(
+            scrollable: true,
+            shape: RoundedRectangleBorder(borderRadius: dialogRadius),
+            title: Text(
+              'Change Grade or Stream?',
+              style: AppTypography.titleMd
+                  .copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  )
+                  .responsive(ctx),
             ),
-          ),
-          content: Text(
-            'Switching your grade or stream updates your subjects, exam papers, and short notes. '
-            'Paid bundles or school access unlocked for your previous grade may not apply to the new grade.',
-            style: AppTypography.bodyMd.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.45,
+            content: Text(
+              'Switching your grade or stream updates your subjects, exam papers, and short notes. '
+              'Paid bundles or school access unlocked for your previous grade may not apply to the new grade.',
+              style: AppTypography.bodyMd
+                  .copyWith(
+                    color: AppColors.textSecondary,
+                    height: 1.45,
+                  )
+                  .responsive(ctx),
             ),
-          ),
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _outlineBlue,
-                side: const BorderSide(color: _outlineBlue, width: 1.3),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _outlineBlue,
+                  minimumSize: const Size(0, 48),
+                  padding: ResponsiveLayout.symmetric(
+                    ctx,
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  side: const BorderSide(color: _outlineBlue, width: 1.3),
+                  shape: RoundedRectangleBorder(borderRadius: buttonRadius),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Cancel',
+                    maxLines: 1,
+                    style: actionLabelStyle.copyWith(color: _outlineBlue),
+                  ),
                 ),
               ),
-              child: Text(
-                'Cancel',
-                style: AppTypography.labelMd.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: _outlineBlue,
-                  fontWeight: FontWeight.w600,
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.orange500,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  minimumSize: const Size(0, 48),
+                  padding: ResponsiveLayout.symmetric(
+                    ctx,
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(borderRadius: buttonRadius),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Continue & Save',
+                    maxLines: 1,
+                    style: actionLabelStyle.copyWith(color: Colors.white),
+                  ),
                 ),
               ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.orange500,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: Text(
-                'Continue & Save',
-                style: AppTypography.labelMd.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       );
       if (confirmed != true || !mounted) return;
     }
@@ -386,6 +412,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final previewModel = (_baseProfile ??
             const ProfileModel(userId: '', fullName: '', email: ''))
         .copyWith(fullName: displayName);
+    final contentMaxWidth = ResponsiveLayout.isTablet(context)
+        ? 560.0
+        : double.infinity;
 
     return BlocConsumer<ProfileBloc, ProfileState>(
       listener: (context, state) {
@@ -409,260 +438,349 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             elevation: 0,
             title: Text(
               'Edit Profile',
-              style: AppTypography.headlineMd.copyWith(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.headlineMd
+                  .copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  )
+                  .responsive(context),
             ),
           ),
           body: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // ── Clean Avatar Header ─────────────────────────────────
-                    _SectionCard(
-                      child: Column(
-                        children: [
-                          ProfileAvatar(
-                            profile: previewModel,
-                            size: 88,
-                            showEditBadge: false,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            displayName.isNotEmpty ? displayName : 'Student',
-                            style: AppTypography.titleMd.copyWith(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if ((_baseProfile?.email ?? '').isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              _baseProfile!.email,
-                              style: AppTypography.labelMdMedium.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // ── Personal & Academic Info (PUT /auth/profile) ─────────
-                    _SectionCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Student Information',
-                            style: AppTypography.titleMd.copyWith(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _nameController,
-                            textInputAction: TextInputAction.next,
-                            onChanged: (_) => setState(() {}),
-                            validator: (value) {
-                              final trimmed = value?.trim() ?? '';
-                              if (trimmed.length < 2) {
-                                return 'Please enter your full name (at least 2 characters).';
-                              }
-                              return null;
-                            },
-                            decoration: _inputDecoration(
-                              label: 'Full Name',
-                              hint: 'Enter your full name',
-                              icon: Icons.person_outline_rounded,
-                            ),
-                            style: AppTypography.bodyMd.copyWith(
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          _ReadOnlyInfoRow(
-                            icon: Icons.email_outlined,
-                            label: 'Email Address',
-                            value: (_baseProfile?.email.isNotEmpty ?? false)
-                                ? _baseProfile!.email
-                                : 'Not available',
-                          ),
-                          if (_baseProfile?.schoolName != null &&
-                              _baseProfile!.schoolName!.trim().isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            _ReadOnlyInfoRow(
-                              icon: Icons.apartment_rounded,
-                              label: 'School',
-                              value: _baseProfile!.schoolName!.trim(),
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          Text(
-                            'Grade Level',
-                            style: AppTypography.labelMdSemiBold.copyWith(
-                              fontFamily: AppTypography.fontFamilyPoppins,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: _supportedGrades.map((grade) {
-                              final selected = _selectedGrade == grade;
-                              return _BlueOutlineSelectChip(
-                                label: grade.displayName,
-                                selected: selected,
-                                onTap: () {
-                                  setState(() {
-                                    _selectedGrade = grade;
-                                    if (grade != GradeLevel.grade12) {
-                                      _selectedStream = null;
-                                    }
-                                  });
-                                },
-                              );
-                            }).toList(),
-                          ),
-                          if (_selectedGrade == GradeLevel.grade12) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              'Academic Stream (Required for Grade 12)',
-                              style: AppTypography.labelMdSemiBold.copyWith(
-                                fontFamily: AppTypography.fontFamilyPoppins,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: AcademicStream.values.map((stream) {
-                                final selected = _selectedStream == stream;
-                                return _BlueOutlineSelectChip(
-                                  label: stream.displayName,
-                                  selected: selected,
-                                  onTap: () =>
-                                      setState(() => _selectedStream = stream),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // ── Major CTA: Save Changes (Full Orange) ───────────────
-                    SizedBox(
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: isSaving ? null : _submitProfile,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.orange500,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: isSaving
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  color: Colors.white,
+              padding: ResponsiveLayout.only(
+                context,
+                left: 16,
+                top: 16,
+                right: 16,
+                bottom: 32,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // ── Clean Avatar Header ─────────────────────────
+                        _SectionCard(
+                          child: Column(
+                            children: [
+                              ProfileAvatar(
+                                profile: previewModel,
+                                size: ResponsiveLayout.size(
+                                  context,
+                                  88.0,
+                                  min: 76.0,
                                 ),
-                              )
-                            : Text(
-                                'Save Changes',
-                                style: AppTypography.labelMd.copyWith(
-                                  fontFamily: AppTypography.fontFamilyPoppins,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                showEditBadge: false,
                               ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // ── Three-Stage Auth-Aligned Change Password Card ───────
-                    _SectionCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => setState(
-                              () => _showPasswordSection = !_showPasswordSection,
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.lock_reset_rounded,
-                                  color: _outlineBlue,
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Change Password',
-                                    style: AppTypography.titleMd.copyWith(
-                                      fontSize: 15,
+                              ResponsiveLayout.vGap(context, 12),
+                              Text(
+                                displayName.isNotEmpty
+                                    ? displayName
+                                    : 'Student',
+                                textAlign: TextAlign.center,
+                                style: AppTypography.titleMd
+                                    .copyWith(
                                       color: AppColors.textPrimary,
                                       fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                AnimatedRotation(
-                                  turns: _showPasswordSection ? 0.25 : 0.0,
-                                  duration: const Duration(milliseconds: 200),
-                                  child: const Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: Color(0xFF94A3B8),
-                                  ),
+                                    )
+                                    .responsive(context),
+                              ),
+                              if ((_baseProfile?.email ?? '')
+                                  .isNotEmpty) ...[
+                                ResponsiveLayout.vGap(context, 2),
+                                Text(
+                                  _baseProfile!.email,
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.labelMdMedium
+                                      .copyWith(
+                                        color: AppColors.textSecondary,
+                                      )
+                                      .responsive(context),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
-                          if (_showPasswordSection) ...[
-                            const SizedBox(height: 14),
-                            _StepProgressBar(
-                              currentStep: switch (_passwordStep) {
-                                _PasswordChangeStep.requestOtp => 1,
-                                _PasswordChangeStep.verifyOtp => 2,
-                                _PasswordChangeStep.setNewPassword => 3,
-                              },
+                        ),
+
+                        ResponsiveLayout.vGap(context, 12),
+
+                        // ── Personal & Academic Info (PUT /auth/profile) ─
+                        _SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Student Information',
+                                style: AppTypography.titleMd
+                                    .copyWith(
+                                      color: AppColors.textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    )
+                                    .responsive(context),
+                              ),
+                              ResponsiveLayout.vGap(context, 14),
+                              TextFormField(
+                                controller: _nameController,
+                                textInputAction: TextInputAction.next,
+                                onChanged: (_) => setState(() {}),
+                                validator: (value) {
+                                  final trimmed = value?.trim() ?? '';
+                                  if (trimmed.length < 2) {
+                                    return 'Please enter your full name (at least 2 characters).';
+                                  }
+                                  return null;
+                                },
+                                decoration: _inputDecoration(
+                                  context,
+                                  label: 'Full Name',
+                                  hint: 'Enter your full name',
+                                  icon: Icons.person_outline_rounded,
+                                ),
+                                style: AppTypography.bodyMd
+                                    .copyWith(
+                                      color: AppColors.textPrimary,
+                                    )
+                                    .responsive(context),
+                              ),
+                              ResponsiveLayout.vGap(context, 12),
+                              _ReadOnlyInfoRow(
+                                icon: Icons.email_outlined,
+                                label: 'Email Address',
+                                value: (_baseProfile?.email.isNotEmpty ?? false)
+                                    ? _baseProfile!.email
+                                    : 'Not available',
+                              ),
+                              if (_baseProfile?.schoolName != null &&
+                                  _baseProfile!.schoolName!.trim().isNotEmpty) ...[
+                                ResponsiveLayout.vGap(context, 10),
+                                _ReadOnlyInfoRow(
+                                  icon: Icons.apartment_rounded,
+                                  label: 'School',
+                                  value: _baseProfile!.schoolName!.trim(),
+                                ),
+                              ],
+                              ResponsiveLayout.vGap(context, 16),
+                              Text(
+                                'Grade Level',
+                                style: AppTypography.labelMdSemiBold
+                                    .copyWith(
+                                      fontFamily:
+                                          AppTypography.fontFamilyPoppins,
+                                      color: AppColors.textPrimary,
+                                    )
+                                    .responsive(context),
+                              ),
+                              ResponsiveLayout.vGap(context, 8),
+                              Wrap(
+                                spacing: ResponsiveLayout.size(context, 8),
+                                runSpacing: ResponsiveLayout.size(context, 8),
+                                children: _supportedGrades.map((grade) {
+                                  final selected = _selectedGrade == grade;
+                                  return _BlueOutlineSelectChip(
+                                    label: grade.displayName,
+                                    selected: selected,
+                                    onTap: () {
+                                      setState(() {
+                                        _selectedGrade = grade;
+                                        if (grade != GradeLevel.grade12) {
+                                          _selectedStream = null;
+                                        }
+                                      });
+                                    },
+                                  );
+                                }).toList(),
+                              ),
+                              if (_selectedGrade == GradeLevel.grade12) ...[
+                                ResponsiveLayout.vGap(context, 16),
+                                Text(
+                                  'Academic Stream (Required for Grade 12)',
+                                  style: AppTypography.labelMdSemiBold
+                                      .copyWith(
+                                        fontFamily:
+                                            AppTypography.fontFamilyPoppins,
+                                        color: AppColors.textPrimary,
+                                      )
+                                      .responsive(context),
+                                ),
+                                ResponsiveLayout.vGap(context, 8),
+                                Wrap(
+                                  spacing: ResponsiveLayout.size(context, 8),
+                                  runSpacing:
+                                      ResponsiveLayout.size(context, 8),
+                                  children: AcademicStream.values.map((stream) {
+                                    final selected = _selectedStream == stream;
+                                    return _BlueOutlineSelectChip(
+                                      label: stream.displayName,
+                                      selected: selected,
+                                      onTap: () => setState(
+                                        () => _selectedStream = stream,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+
+                        ResponsiveLayout.vGap(context, 16),
+
+                        // ── Major CTA: Save Changes (Full Orange) ───────
+                        SizedBox(
+                          height: ResponsiveLayout.size(
+                            context,
+                            50.0,
+                            min: 48.0,
+                          ),
+                          child: ElevatedButton(
+                            onPressed: isSaving ? null : _submitProfile,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.orange500,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 48),
+                              padding: ResponsiveLayout.symmetric(
+                                context,
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  ResponsiveLayout.size(
+                                    context,
+                                    12.0,
+                                    min: 10.0,
+                                  ),
+                                ),
+                              ),
+                              elevation: 0,
                             ),
-                            const SizedBox(height: 14),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 220),
-                              child: switch (_passwordStep) {
-                                _PasswordChangeStep.requestOtp =>
-                                  _buildPasswordStageOne(),
-                                _PasswordChangeStep.verifyOtp =>
-                                  _buildPasswordStageTwo(),
-                                _PasswordChangeStep.setNewPassword =>
-                                  _buildPasswordStageThree(),
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
+                            child: isSaving
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'Save Changes',
+                                      maxLines: 1,
+                                      style: AppTypography.labelMd
+                                          .copyWith(
+                                            fontFamily: AppTypography
+                                                .fontFamilyPoppins,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600,
+                                          )
+                                          .responsive(context),
+                                    ),
+                                  ),
+                          ),
+                        ),
+
+                        ResponsiveLayout.vGap(context, 16),
+
+                        // ── Three-Stage Auth-Aligned Change Password Card
+                        _SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  ResponsiveLayout.size(
+                                    context,
+                                    8.0,
+                                    min: 6.0,
+                                  ),
+                                ),
+                                onTap: () => setState(
+                                  () => _showPasswordSection =
+                                      !_showPasswordSection,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.lock_reset_rounded,
+                                        color: _outlineBlue,
+                                        size: ResponsiveLayout.size(
+                                          context,
+                                          22.0,
+                                          min: 20.0,
+                                        ),
+                                      ),
+                                      ResponsiveLayout.hGap(context, 10),
+                                      Expanded(
+                                        child: Text(
+                                          'Change Password',
+                                          style: AppTypography.titleMd
+                                              .copyWith(
+                                                fontSize: 15,
+                                                color: AppColors.textPrimary,
+                                                fontWeight: FontWeight.w600,
+                                              )
+                                              .responsive(context),
+                                        ),
+                                      ),
+                                      AnimatedRotation(
+                                        turns: _showPasswordSection ? 0.25 : 0.0,
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
+                                        child: Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: ResponsiveLayout.size(
+                                            context,
+                                            24.0,
+                                            min: 22.0,
+                                          ),
+                                          color: const Color(0xFF94A3B8),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (_showPasswordSection) ...[
+                                ResponsiveLayout.vGap(context, 14),
+                                _StepProgressBar(
+                                  currentStep: switch (_passwordStep) {
+                                    _PasswordChangeStep.requestOtp => 1,
+                                    _PasswordChangeStep.verifyOtp => 2,
+                                    _PasswordChangeStep.setNewPassword => 3,
+                                  },
+                                ),
+                                ResponsiveLayout.vGap(context, 14),
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  child: switch (_passwordStep) {
+                                    _PasswordChangeStep.requestOtp =>
+                                      _buildPasswordStageOne(),
+                                    _PasswordChangeStep.verifyOtp =>
+                                      _buildPasswordStageTwo(),
+                                    _PasswordChangeStep.setNewPassword =>
+                                      _buildPasswordStageThree(),
+                                  },
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -674,31 +792,45 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Widget _buildPasswordStageOne() {
     final email = _resolvedEmail ?? '';
+    final buttonRadius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
+    final buttonTextStyle = AppTypography.labelMd
+        .copyWith(
+          fontFamily: AppTypography.fontFamilyPoppins,
+          color: _outlineBlue,
+          fontWeight: FontWeight.w600,
+        )
+        .responsive(context);
     return Column(
       key: const ValueKey('password-step-1'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           'Step 1 of 3: Verify Your Email',
-          style: AppTypography.titleMd.copyWith(
-            fontSize: 14,
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTypography.titleMd
+              .copyWith(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 6),
+        ResponsiveLayout.vGap(context, 6),
         Text(
           email.isNotEmpty
               ? 'We will send a 6-digit verification code to $email to confirm your identity.'
               : 'We will send a 6-digit verification code to your email to confirm your identity.',
-          style: AppTypography.labelMdMedium.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.45,
-          ),
+          style: AppTypography.labelMdMedium
+              .copyWith(
+                color: AppColors.textSecondary,
+                height: 1.45,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 14),
+        ResponsiveLayout.vGap(context, 14),
         SizedBox(
-          height: 46,
+          height: ResponsiveLayout.size(context, 48.0, min: 48.0),
           child: OutlinedButton.icon(
             onPressed: _isSendingOtp ? null : _requestPasswordOtp,
             icon: _isSendingOtp
@@ -710,36 +842,57 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       color: _outlineBlue,
                     ),
                   )
-                : const Icon(Icons.mark_email_read_outlined, size: 18),
-            label: Text(
-              'Send Verification Code',
-              style: AppTypography.labelMd.copyWith(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                color: _outlineBlue,
-                fontWeight: FontWeight.w600,
+                : Icon(
+                    Icons.mark_email_read_outlined,
+                    size: ResponsiveLayout.size(context, 18.0, min: 16.0),
+                  ),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Send Verification Code',
+                maxLines: 1,
+                style: buttonTextStyle,
               ),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: _outlineBlue,
-              side: const BorderSide(color: _outlineBlue, width: 1.4),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              minimumSize: const Size(0, 48),
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 12,
+                vertical: 10,
               ),
+              side: const BorderSide(color: _outlineBlue, width: 1.4),
+              shape: RoundedRectangleBorder(borderRadius: buttonRadius),
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        ResponsiveLayout.vGap(context, 8),
         Align(
           alignment: Alignment.center,
           child: TextButton(
             onPressed: () => setState(
               () => _passwordStep = _PasswordChangeStep.verifyOtp,
             ),
-            child: Text(
-              'Already received a code? Verify OTP',
-              style: AppTypography.labelMdSemiBold.copyWith(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                color: _outlineBlue,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 12,
+                vertical: 8,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Already received a code? Verify OTP',
+                maxLines: 1,
+                style: AppTypography.labelMdSemiBold
+                    .copyWith(
+                      fontFamily: AppTypography.fontFamilyPoppins,
+                      color: _outlineBlue,
+                    )
+                    .responsive(context),
               ),
             ),
           ),
@@ -750,47 +903,72 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Widget _buildPasswordStageTwo() {
     final email = _resolvedEmail ?? 'your email';
+    final buttonRadius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
+    final buttonTextStyle = AppTypography.labelMd
+        .copyWith(
+          fontFamily: AppTypography.fontFamilyPoppins,
+          color: _outlineBlue,
+          fontWeight: FontWeight.w600,
+        )
+        .responsive(context);
+    final textLinkStyle = AppTypography.labelMdSemiBold
+        .copyWith(fontFamily: AppTypography.fontFamilyPoppins)
+        .responsive(context);
     return Column(
       key: const ValueKey('password-step-2'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           'Step 2 of 3: Verify OTP Code',
-          style: AppTypography.titleMd.copyWith(
-            fontSize: 14,
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTypography.titleMd
+              .copyWith(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 6),
+        ResponsiveLayout.vGap(context, 6),
         Text(
           'Enter the 6-digit verification code sent to $email.',
-          style: AppTypography.labelMdMedium.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.45,
-          ),
+          style: AppTypography.labelMdMedium
+              .copyWith(
+                color: AppColors.textSecondary,
+                height: 1.45,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 12),
+        ResponsiveLayout.vGap(context, 12),
         TextField(
           controller: _otpController,
           keyboardType: TextInputType.number,
+          style: AppTypography.bodyMd
+              .copyWith(color: AppColors.textPrimary)
+              .responsive(context),
           decoration: _inputDecoration(
+            context,
             label: 'Verification Code (OTP)',
             hint: '6-digit code from email',
             icon: Icons.pin_outlined,
           ),
         ),
-        const SizedBox(height: 14),
+        ResponsiveLayout.vGap(context, 14),
         SizedBox(
-          height: 46,
+          height: ResponsiveLayout.size(context, 48.0, min: 48.0),
           child: OutlinedButton(
             onPressed: _isVerifyingOtp ? null : _verifyPasswordOtp,
             style: OutlinedButton.styleFrom(
               foregroundColor: _outlineBlue,
-              side: const BorderSide(color: _outlineBlue, width: 1.4),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              minimumSize: const Size(0, 48),
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 12,
+                vertical: 10,
               ),
+              side: const BorderSide(color: _outlineBlue, width: 1.4),
+              shape: RoundedRectangleBorder(borderRadius: buttonRadius),
             ),
             child: _isVerifyingOtp
                 ? const SizedBox(
@@ -801,39 +979,62 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       color: _outlineBlue,
                     ),
                   )
-                : Text(
-                    'Verify Code',
-                    style: AppTypography.labelMd.copyWith(
-                      fontFamily: AppTypography.fontFamilyPoppins,
-                      color: _outlineBlue,
-                      fontWeight: FontWeight.w600,
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Verify Code',
+                      maxLines: 1,
+                      style: buttonTextStyle,
                     ),
                   ),
           ),
         ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        ResponsiveLayout.vGap(context, 6),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: ResponsiveLayout.size(context, 8),
+          runSpacing: ResponsiveLayout.size(context, 4),
           children: [
             TextButton(
               onPressed: () => setState(
                 () => _passwordStep = _PasswordChangeStep.requestOtp,
               ),
-              child: Text(
-                'Back',
-                style: AppTypography.labelMdSemiBold.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: AppColors.textSecondary,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                padding: ResponsiveLayout.symmetric(
+                  context,
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Back',
+                  maxLines: 1,
+                  style: textLinkStyle.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ),
             TextButton(
               onPressed: _isSendingOtp ? null : _requestPasswordOtp,
-              child: Text(
-                'Resend Code',
-                style: AppTypography.labelMdSemiBold.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: _outlineBlue,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                padding: ResponsiveLayout.symmetric(
+                  context,
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Resend Code',
+                  maxLines: 1,
+                  style: textLinkStyle.copyWith(color: _outlineBlue),
                 ),
               ),
             ),
@@ -844,31 +1045,51 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildPasswordStageThree() {
+    final buttonRadius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
+    final buttonTextStyle = AppTypography.labelMd
+        .copyWith(
+          fontFamily: AppTypography.fontFamilyPoppins,
+          color: _outlineBlue,
+          fontWeight: FontWeight.w600,
+        )
+        .responsive(context);
+    final fieldTextStyle = AppTypography.bodyMd
+        .copyWith(color: AppColors.textPrimary)
+        .responsive(context);
+    final suffixIconSize = ResponsiveLayout.size(context, 22.0, min: 20.0);
     return Column(
       key: const ValueKey('password-step-3'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           'Step 3 of 3: Set New Password',
-          style: AppTypography.titleMd.copyWith(
-            fontSize: 14,
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTypography.titleMd
+              .copyWith(
+                fontSize: 14,
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 6),
+        ResponsiveLayout.vGap(context, 6),
         Text(
           'Your email code is verified. Enter and confirm your new password below.',
-          style: AppTypography.labelMdMedium.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.45,
-          ),
+          style: AppTypography.labelMdMedium
+              .copyWith(
+                color: AppColors.textSecondary,
+                height: 1.45,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 12),
+        ResponsiveLayout.vGap(context, 12),
         TextField(
           controller: _newPasswordController,
           obscureText: _obscureNew,
+          style: fieldTextStyle,
           decoration: _inputDecoration(
+            context,
             label: 'New Password',
             hint: 'At least 6 characters',
             icon: Icons.vpn_key_outlined,
@@ -877,16 +1098,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 _obscureNew
                     ? Icons.visibility_outlined
                     : Icons.visibility_off_outlined,
+                size: suffixIconSize,
               ),
               onPressed: () => setState(() => _obscureNew = !_obscureNew),
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        ResponsiveLayout.vGap(context, 10),
         TextField(
           controller: _confirmPasswordController,
           obscureText: _obscureConfirm,
+          style: fieldTextStyle,
           decoration: _inputDecoration(
+            context,
             label: 'Confirm New Password',
             hint: 'Re-enter new password',
             icon: Icons.lock_outline_rounded,
@@ -895,23 +1119,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 _obscureConfirm
                     ? Icons.visibility_outlined
                     : Icons.visibility_off_outlined,
+                size: suffixIconSize,
               ),
               onPressed: () =>
                   setState(() => _obscureConfirm = !_obscureConfirm),
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        ResponsiveLayout.vGap(context, 14),
         SizedBox(
-          height: 46,
+          height: ResponsiveLayout.size(context, 48.0, min: 48.0),
           child: OutlinedButton(
             onPressed: _isChangingPassword ? null : _submitPasswordChange,
             style: OutlinedButton.styleFrom(
               foregroundColor: _outlineBlue,
-              side: const BorderSide(color: _outlineBlue, width: 1.4),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              minimumSize: const Size(0, 48),
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 12,
+                vertical: 10,
               ),
+              side: const BorderSide(color: _outlineBlue, width: 1.4),
+              shape: RoundedRectangleBorder(borderRadius: buttonRadius),
             ),
             child: _isChangingPassword
                 ? const SizedBox(
@@ -922,17 +1151,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       color: _outlineBlue,
                     ),
                   )
-                : Text(
-                    'Update Password',
-                    style: AppTypography.labelMd.copyWith(
-                      fontFamily: AppTypography.fontFamilyPoppins,
-                      color: _outlineBlue,
-                      fontWeight: FontWeight.w600,
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Update Password',
+                      maxLines: 1,
+                      style: buttonTextStyle,
                     ),
                   ),
           ),
         ),
-        const SizedBox(height: 6),
+        ResponsiveLayout.vGap(context, 6),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -940,11 +1169,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               _resetToken = null;
               _passwordStep = _PasswordChangeStep.verifyOtp;
             }),
-            child: Text(
-              'Back to OTP Verification',
-              style: AppTypography.labelMdSemiBold.copyWith(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                color: AppColors.textSecondary,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 12,
+                vertical: 8,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'Back to OTP Verification',
+                maxLines: 1,
+                style: AppTypography.labelMdSemiBold
+                    .copyWith(
+                      fontFamily: AppTypography.fontFamilyPoppins,
+                      color: AppColors.textSecondary,
+                    )
+                    .responsive(context),
               ),
             ),
           ),
@@ -953,30 +1196,52 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  InputDecoration _inputDecoration({
+  InputDecoration _inputDecoration(
+    BuildContext context, {
     required String label,
     required String hint,
     required IconData icon,
     Widget? suffixIcon,
   }) {
+    final radius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      prefixIcon: Icon(icon, size: 20, color: _outlineBlue),
+      labelStyle: AppTypography.bodyMdMedium
+          .copyWith(color: AppColors.textSecondary)
+          .responsive(context),
+      floatingLabelStyle: AppTypography.labelMdMedium
+          .copyWith(color: _outlineBlue)
+          .responsive(context),
+      hintStyle: AppTypography.bodyMd
+          .copyWith(color: const Color(0xFF94A3B8))
+          .responsive(context),
+      errorMaxLines: 3,
+      prefixIcon: Icon(
+        icon,
+        size: ResponsiveLayout.size(context, 20.0, min: 18.0),
+        color: _outlineBlue,
+      ),
       suffixIcon: suffixIcon,
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: ResponsiveLayout.symmetric(
+        context,
+        horizontal: 14,
+        vertical: 14,
+      ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         borderSide: const BorderSide(color: _outlineBlue, width: 1.5),
       ),
     );
@@ -996,25 +1261,45 @@ class _BlueOutlineSelectChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 10.0, min: 8.0),
+    );
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: radius,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: ResponsiveLayout.symmetric(
+          context,
+          horizontal: 14,
+          vertical: 9,
+        ),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFEFF6FF) : Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: radius,
           border: Border.all(
             color: selected ? _outlineBlue : const Color(0xFFE2E8F0),
             width: selected ? 1.5 : 1.0,
           ),
         ),
-        child: Text(
-          label,
-          style: AppTypography.labelMdMedium.copyWith(
-            fontFamily: AppTypography.fontFamilyPoppins,
-            color: selected ? _outlineBlue : AppColors.textPrimary,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32, minWidth: 44),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: AppTypography.labelMdMedium
+                  .copyWith(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    color: selected
+                        ? _outlineBlue
+                        : AppColors.textPrimary,
+                    fontWeight:
+                        selected ? FontWeight.w600 : FontWeight.w500,
+                  )
+                  .responsive(context),
+            ),
           ),
         ),
       ),
@@ -1029,13 +1314,14 @@ class _StepProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final barHeight = ResponsiveLayout.size(context, 4.0, min: 3.0);
     return Row(
       children: [
         for (var step = 1; step <= 3; step++) ...[
-          if (step > 1) const SizedBox(width: 8),
+          if (step > 1) ResponsiveLayout.hGap(context, 8),
           Expanded(
             child: Container(
-              height: 4,
+              height: barHeight,
               decoration: BoxDecoration(
                 color: currentStep >= step
                     ? _outlineBlue
@@ -1060,7 +1346,9 @@ class _SectionCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 16.0, min: 12.0),
+        ),
         border: Border.all(color: const Color(0xFFE5E7EB)),
         boxShadow: [
           BoxShadow(
@@ -1070,7 +1358,7 @@ class _SectionCard extends StatelessWidget {
           ),
         ],
       ),
-      padding: const EdgeInsets.all(16),
+      padding: ResponsiveLayout.all(context, 16),
       child: child,
     );
   }
@@ -1090,42 +1378,55 @@ class _ReadOnlyInfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: ResponsiveLayout.symmetric(
+        context,
+        horizontal: 14,
+        vertical: 12,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 12.0, min: 10.0),
+        ),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: AppColors.textSecondary),
-          const SizedBox(width: 12),
+          Icon(
+            icon,
+            size: ResponsiveLayout.size(context, 20.0, min: 18.0),
+            color: AppColors.textSecondary,
+          ),
+          ResponsiveLayout.hGap(context, 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppTypography.labelSm
+                      .copyWith(color: AppColors.textSecondary)
+                      .responsive(context),
                 ),
-                const SizedBox(height: 2),
+                ResponsiveLayout.vGap(context, 2),
                 Text(
                   value,
-                  style: AppTypography.bodyMdMedium.copyWith(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: AppTypography.bodyMdMedium
+                      .copyWith(
+                        fontFamily: AppTypography.fontFamilyPoppins,
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      )
+                      .responsive(context),
                 ),
               ],
             ),
           ),
-          const Icon(
+          ResponsiveLayout.hGap(context, 8),
+          Icon(
             Icons.lock_outline_rounded,
-            size: 16,
-            color: Color(0xFF94A3B8),
+            size: ResponsiveLayout.size(context, 16.0, min: 14.0),
+            color: const Color(0xFF94A3B8),
           ),
         ],
       ),

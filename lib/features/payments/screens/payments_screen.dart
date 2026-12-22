@@ -7,6 +7,7 @@ import '../../../core/cache/cache_response.dart';
 import '../../../core/constants/academic_stream.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../../../core/widgets/app_loading_indicator.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../authentication/bloc/auth_bloc.dart';
@@ -431,10 +432,14 @@ class _PaymentsScreenState extends State<PaymentsScreen>
         elevation: 0,
         title: Text(
           'Payments & Bundles',
-          style: AppTypography.headlineMd.copyWith(
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.headlineMd
+              .copyWith(
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              )
+              .responsive(context),
         ),
         bottom: TabBar(
           controller: _tabController,
@@ -442,16 +447,36 @@ class _PaymentsScreenState extends State<PaymentsScreen>
           indicatorWeight: 3,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
-          labelStyle: AppTypography.labelMdSemiBold.copyWith(
-            fontFamily: AppTypography.fontFamilyPoppins,
-          ),
-          unselectedLabelStyle: AppTypography.labelMdMedium.copyWith(
-            fontFamily: AppTypography.fontFamilyPoppins,
-          ),
+          labelPadding: ResponsiveLayout.symmetric(context, horizontal: 6),
+          labelStyle: AppTypography.labelMdSemiBold
+              .copyWith(
+                fontFamily: AppTypography.fontFamilyPoppins,
+              )
+              .responsive(context),
+          unselectedLabelStyle: AppTypography.labelMdMedium
+              .copyWith(
+                fontFamily: AppTypography.fontFamilyPoppins,
+              )
+              .responsive(context),
           tabs: const [
-            Tab(text: 'Exam Bundles'),
-            Tab(text: 'Short Notes'),
-            Tab(text: 'Code & History'),
+            Tab(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Exam Bundles', maxLines: 1),
+              ),
+            ),
+            Tab(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Short Notes', maxLines: 1),
+              ),
+            ),
+            Tab(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Code & History', maxLines: 1),
+              ),
+            ),
           ],
         ),
       ),
@@ -475,64 +500,27 @@ class _PaymentsScreenState extends State<PaymentsScreen>
     );
   }
 
-  Widget _buildGradeSummaryCard() {
-    final streamLabel =
-        _gradeLevel == 12 ? AcademicStream.fromString(_stream)?.displayName : null;
-
-    return _PaymentCard(
-      child: Row(
+  Widget _buildTabScroll({required List<Widget> children}) {
+    final contentMaxWidth =
+        ResponsiveLayout.isTablet(context) ? 560.0 : double.infinity;
+    return RefreshIndicator(
+      onRefresh: () => _loadData(forceRefresh: true),
+      color: AppColors.brandPrimary,
+      child: ListView(
+        padding: ResponsiveLayout.only(
+          context,
+          left: 16,
+          top: 16,
+          right: 16,
+          bottom: 32,
+        ),
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.school_outlined,
-              color: _paymentOutlineBlue,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your Academic Plan',
-                  style: AppTypography.labelSm.copyWith(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  streamLabel != null
-                      ? 'Grade $_gradeLevel • $streamLabel'
-                      : 'Grade $_gradeLevel',
-                  style: AppTypography.titleMd.copyWith(
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _paymentOutlineBlue, width: 1.2),
-            ),
-            child: Text(
-              'Active Profile',
-              style: AppTypography.labelSm.copyWith(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                color: _paymentOutlineBlue,
-                fontWeight: FontWeight.w600,
+          Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: contentMaxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
               ),
             ),
           ),
@@ -541,87 +529,181 @@ class _PaymentsScreenState extends State<PaymentsScreen>
     );
   }
 
-  Widget _buildExamBundlesTab() {
-    final estimated = _estimateExamBundlePrice();
-    return RefreshIndicator(
-      onRefresh: () => _loadData(forceRefresh: true),
-      color: AppColors.brandPrimary,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          _buildGradeSummaryCard(),
-          const SizedBox(height: 12),
-          _PaymentCard(
-            child: Column(
+  Widget _buildGradeSummaryCard() {
+    final streamLabel =
+        _gradeLevel == 12 ? AcademicStream.fromString(_stream)?.displayName : null;
+    final isLargeText = MediaQuery.textScalerOf(context).scale(10) > 11.5;
+
+    final iconBox = Container(
+      padding: ResponsiveLayout.all(context, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 12.0, min: 10.0),
+        ),
+      ),
+      child: Icon(
+        Icons.school_outlined,
+        color: _paymentOutlineBlue,
+        size: ResponsiveLayout.size(context, 20.0, min: 18.0),
+      ),
+    );
+    final planText = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Your Academic Plan',
+          style: AppTypography.labelSm
+              .copyWith(
+                fontFamily: AppTypography.fontFamilyPoppins,
+                color: AppColors.textSecondary,
+              )
+              .responsive(context),
+        ),
+        ResponsiveLayout.vGap(context, 2),
+        Text(
+          streamLabel != null
+              ? 'Grade $_gradeLevel • $streamLabel'
+              : 'Grade $_gradeLevel',
+          style: AppTypography.titleMd
+              .copyWith(
+                fontSize: 15,
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(context),
+        ),
+      ],
+    );
+    final planBadge = Container(
+      padding: ResponsiveLayout.symmetric(context, horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 8.0, min: 6.0),
+        ),
+        border: Border.all(color: _paymentOutlineBlue, width: 1.2),
+      ),
+      child: Text(
+        'Active Profile',
+        style: AppTypography.labelSm
+            .copyWith(
+              fontFamily: AppTypography.fontFamilyPoppins,
+              color: _paymentOutlineBlue,
+              fontWeight: FontWeight.w600,
+            )
+            .responsive(context),
+      ),
+    );
+
+    return _PaymentCard(
+      child: isLargeText
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Choose Bundle Type',
-                  style: AppTypography.titleMd.copyWith(
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    iconBox,
+                    ResponsiveLayout.hGap(context, 12),
+                    Expanded(child: planText),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: ExamPurchaseScope.values.map((scope) {
-                    final selected = _examScope == scope;
-                    return _BlueOutlineChip(
-                      label: scope.label,
-                      selected: selected,
-                      onTap: () {
-                        setState(() => _examScope = scope);
-                        if (scope == ExamPurchaseScope.multiExam &&
-                            _subjectExams.isEmpty &&
-                            _multiExamFilterSubjectId != null) {
-                          _loadExamsForSubject(_multiExamFilterSubjectId!);
-                        }
-                      },
-                    );
-                  }).toList(),
-                ),
+                ResponsiveLayout.vGap(context, 8),
+                planBadge,
+              ],
+            )
+          : Row(
+              children: [
+                iconBox,
+                ResponsiveLayout.hGap(context, 12),
+                Expanded(child: planText),
+                ResponsiveLayout.hGap(context, 8),
+                planBadge,
               ],
             ),
+    );
+  }
+
+  Widget _buildExamBundlesTab() {
+    final estimated = _estimateExamBundlePrice();
+    return _buildTabScroll(
+      children: [
+        _buildGradeSummaryCard(),
+        ResponsiveLayout.vGap(context, 12),
+        _PaymentCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Choose Bundle Type',
+                style: AppTypography.titleMd
+                    .copyWith(
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    )
+                    .responsive(context),
+              ),
+              ResponsiveLayout.vGap(context, 10),
+              Wrap(
+                spacing: ResponsiveLayout.size(context, 8),
+                runSpacing: ResponsiveLayout.size(context, 8),
+                children: ExamPurchaseScope.values.map((scope) {
+                  final selected = _examScope == scope;
+                  return _BlueOutlineChip(
+                    label: scope.label,
+                    selected: selected,
+                    onTap: () {
+                      setState(() => _examScope = scope);
+                      if (scope == ExamPurchaseScope.multiExam &&
+                          _subjectExams.isEmpty &&
+                          _multiExamFilterSubjectId != null) {
+                        _loadExamsForSubject(_multiExamFilterSubjectId!);
+                      }
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          _buildScopeSelectionCard(),
-          const SizedBox(height: 12),
-          _PaymentCard(
-            child: SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeTrackColor: AppColors.orange500,
-              value: _includeShortNotesWithExams,
-              onChanged: (value) =>
-                  setState(() => _includeShortNotesWithExams = value),
-              title: Text(
-                'Bundle Short Notes with Exams',
-                style: AppTypography.labelMd.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              subtitle: Text(
-                'Unlock curriculum Short Notes alongside the selected exam bundle.',
-                style: AppTypography.labelMdMedium.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
+        ),
+        ResponsiveLayout.vGap(context, 12),
+        _buildScopeSelectionCard(),
+        ResponsiveLayout.vGap(context, 12),
+        _PaymentCard(
+          child: SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            activeTrackColor: AppColors.orange500,
+            value: _includeShortNotesWithExams,
+            onChanged: (value) =>
+                setState(() => _includeShortNotesWithExams = value),
+            title: Text(
+              'Bundle Short Notes with Exams',
+              style: AppTypography.labelMd
+                  .copyWith(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  )
+                  .responsive(context),
+            ),
+            subtitle: Text(
+              'Unlock curriculum Short Notes alongside the selected exam bundle.',
+              style: AppTypography.labelMdMedium
+                  .copyWith(color: AppColors.textSecondary)
+                  .responsive(context),
             ),
           ),
-          const SizedBox(height: 16),
-          _SubmitPaymentButton(
-            label: estimated != null
-                ? 'Pay ${estimated.toStringAsFixed(0)} ETB via Chapa'
-                : 'Submit Chapa Payment Request',
-            isLoading: _isSubmittingExamPurchase,
-            onPressed: _submitExamPurchase,
-          ),
-        ],
-      ),
+        ),
+        ResponsiveLayout.vGap(context, 16),
+        _SubmitPaymentButton(
+          label: estimated != null
+              ? 'Pay ${estimated.toStringAsFixed(0)} ETB via Chapa'
+              : 'Submit Chapa Payment Request',
+          isLoading: _isSubmittingExamPurchase,
+          onPressed: _submitExamPurchase,
+        ),
+      ],
     );
   }
 
@@ -633,37 +715,44 @@ class _PaymentsScreenState extends State<PaymentsScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: ResponsiveLayout.all(context, 10),
                 decoration: BoxDecoration(
                   color: AppColors.brandPrimary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(
+                    ResponsiveLayout.size(context, 12.0, min: 10.0),
+                  ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.all_inclusive_rounded,
                   color: AppColors.brandPrimary,
+                  size: ResponsiveLayout.size(context, 24.0, min: 22.0),
                 ),
               ),
-              const SizedBox(width: 12),
+              ResponsiveLayout.hGap(context, 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'All Subjects & All Exam Years (Grade $_gradeLevel)',
-                      style: AppTypography.titleMd.copyWith(
-                        fontSize: 15,
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: AppTypography.titleMd
+                          .copyWith(
+                            fontSize: 15,
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          )
+                          .responsive(context),
                     ),
-                    const SizedBox(height: 4),
+                    ResponsiveLayout.vGap(context, 4),
                     Text(
                       'Unlocks full access across ${_examSubjects.length} subjects '
                       'and ${_years.length} available exam years for your grade.',
-                      style: AppTypography.labelMdMedium.copyWith(
-                        color: AppColors.textSecondary,
-                        height: 1.4,
-                      ),
+                      style: AppTypography.labelMdMedium
+                          .copyWith(
+                            color: AppColors.textSecondary,
+                            height: 1.4,
+                          )
+                          .responsive(context),
                     ),
                   ],
                 ),
@@ -679,13 +768,15 @@ class _PaymentsScreenState extends State<PaymentsScreen>
             children: [
               Text(
                 'Select Subjects (All Years Included)',
-                style: AppTypography.titleMd.copyWith(
-                  fontSize: 15,
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTypography.titleMd
+                    .copyWith(
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    )
+                    .responsive(context),
               ),
-              const SizedBox(height: 8),
+              ResponsiveLayout.vGap(context, 8),
               if (_examSubjects.isEmpty)
                 const _EmptyNotice('No subjects found for this grade.')
               else
@@ -721,13 +812,15 @@ class _PaymentsScreenState extends State<PaymentsScreen>
             children: [
               Text(
                 'Select Exam Year (All Subjects)',
-                style: AppTypography.titleMd.copyWith(
-                  fontSize: 15,
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTypography.titleMd
+                    .copyWith(
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    )
+                    .responsive(context),
               ),
-              const SizedBox(height: 8),
+              ResponsiveLayout.vGap(context, 8),
               if (_years.isEmpty)
                 const _EmptyNotice('No exam years available for this grade.')
               else
@@ -758,13 +851,15 @@ class _PaymentsScreenState extends State<PaymentsScreen>
             children: [
               Text(
                 'Select Individual Exam Papers',
-                style: AppTypography.titleMd.copyWith(
-                  fontSize: 15,
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTypography.titleMd
+                    .copyWith(
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    )
+                    .responsive(context),
               ),
-              const SizedBox(height: 10),
+              ResponsiveLayout.vGap(context, 10),
               if (_examSubjects.isNotEmpty) ...[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -772,7 +867,9 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                     children: _examSubjects.map((s) {
                       final active = _multiExamFilterSubjectId == s.id;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: EdgeInsets.only(
+                          right: ResponsiveLayout.size(context, 8),
+                        ),
                         child: _BlueOutlineChip(
                           label: s.name,
                           selected: active,
@@ -782,12 +879,12 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                     }).toList(),
                   ),
                 ),
-                const SizedBox(height: 12),
+                ResponsiveLayout.vGap(context, 12),
               ],
               if (_isLoadingExams)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
+                Padding(
+                  padding: ResponsiveLayout.symmetric(context, vertical: 20),
+                  child: const Center(
                     child: AppLoadingIndicator(color: AppColors.orange500),
                   ),
                 )
@@ -825,262 +922,290 @@ class _PaymentsScreenState extends State<PaymentsScreen>
     final subjects = _shortNotesSubjectsList;
     final estimated = _estimateShortNotesPrice();
 
-    return RefreshIndicator(
-      onRefresh: () => _loadData(forceRefresh: true),
-      color: AppColors.brandPrimary,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          _buildGradeSummaryCard(),
-          const SizedBox(height: 12),
-          _PaymentCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Short Notes Package',
-                  style: AppTypography.titleMd.copyWith(
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
+    return _buildTabScroll(
+      children: [
+        _buildGradeSummaryCard(),
+        ResponsiveLayout.vGap(context, 12),
+        _PaymentCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Short Notes Package',
+                style: AppTypography.titleMd
+                    .copyWith(
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    )
+                    .responsive(context),
+              ),
+              ResponsiveLayout.vGap(context, 10),
+              Wrap(
+                spacing: ResponsiveLayout.size(context, 8),
+                runSpacing: ResponsiveLayout.size(context, 8),
+                children: [
+                  _BlueOutlineChip(
+                    label: 'All Subjects',
+                    selected: _shortNotesAllSubjects,
+                    onTap: () =>
+                        setState(() => _shortNotesAllSubjects = true),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _BlueOutlineChip(
-                      label: 'All Subjects',
-                      selected: _shortNotesAllSubjects,
-                      onTap: () =>
-                          setState(() => _shortNotesAllSubjects = true),
-                    ),
-                    _BlueOutlineChip(
-                      label: 'Select Subject(s)',
-                      selected: !_shortNotesAllSubjects,
-                      onTap: () =>
-                          setState(() => _shortNotesAllSubjects = false),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (_shortNotesAllSubjects)
-                  _SelectableItemTile(
-                    title: 'All Short Notes (Grade $_gradeLevel)',
-                    subtitle: 'Covers ${subjects.length} subjects',
-                    priceLabel: _shortNotesPricing.allSubjectsPrice != null
-                        ? '${_shortNotesPricing.allSubjectsPrice!.toStringAsFixed(0)} ${_shortNotesPricing.currency}'
+                  _BlueOutlineChip(
+                    label: 'Select Subject(s)',
+                    selected: !_shortNotesAllSubjects,
+                    onTap: () =>
+                        setState(() => _shortNotesAllSubjects = false),
+                  ),
+                ],
+              ),
+              ResponsiveLayout.vGap(context, 12),
+              if (_shortNotesAllSubjects)
+                _SelectableItemTile(
+                  title: 'All Short Notes (Grade $_gradeLevel)',
+                  subtitle: 'Covers ${subjects.length} subjects',
+                  priceLabel: _shortNotesPricing.allSubjectsPrice != null
+                      ? '${_shortNotesPricing.allSubjectsPrice!.toStringAsFixed(0)} ${_shortNotesPricing.currency}'
+                      : null,
+                  isUnlocked: _shortNotesPricing.isAllUnlocked,
+                  isSelected: true,
+                  onTap: () {},
+                )
+              else if (subjects.isEmpty)
+                const _EmptyNotice('No Short Notes subjects found.')
+              else
+                ...subjects.map((subject) {
+                  final selected =
+                      _selectedNoteSubjectIds.contains(subject.id);
+                  return _SelectableItemTile(
+                    title: subject.name,
+                    subtitle: subject.code,
+                    priceLabel: subject.shortNotesPrice != null
+                        ? '${subject.shortNotesPrice!.toStringAsFixed(0)} ${subject.currency}'
                         : null,
-                    isUnlocked: _shortNotesPricing.isAllUnlocked,
-                    isSelected: true,
-                    onTap: () {},
-                  )
-                else if (subjects.isEmpty)
-                  const _EmptyNotice('No Short Notes subjects found.')
-                else
-                  ...subjects.map((subject) {
-                    final selected =
-                        _selectedNoteSubjectIds.contains(subject.id);
-                    return _SelectableItemTile(
-                      title: subject.name,
-                      subtitle: subject.code,
-                      priceLabel: subject.shortNotesPrice != null
-                          ? '${subject.shortNotesPrice!.toStringAsFixed(0)} ${subject.currency}'
-                          : null,
-                      isUnlocked: subject.isShortNotesUnlocked,
-                      isSelected: selected,
-                      onTap: () {
-                        setState(() {
-                          if (selected) {
-                            _selectedNoteSubjectIds.remove(subject.id);
-                          } else {
-                            _selectedNoteSubjectIds.add(subject.id);
-                          }
-                        });
-                      },
-                    );
-                  }),
-              ],
-            ),
+                    isUnlocked: subject.isShortNotesUnlocked,
+                    isSelected: selected,
+                    onTap: () {
+                      setState(() {
+                        if (selected) {
+                          _selectedNoteSubjectIds.remove(subject.id);
+                        } else {
+                          _selectedNoteSubjectIds.add(subject.id);
+                        }
+                      });
+                    },
+                  );
+                }),
+            ],
           ),
-          const SizedBox(height: 16),
-          _SubmitPaymentButton(
-            label: estimated != null
-                ? 'Pay ${estimated.toStringAsFixed(0)} ETB via Chapa'
-                : 'Request Short Notes Access',
-            isLoading: _isSubmittingNotesPurchase,
-            onPressed: _submitShortNotesPurchase,
-          ),
-        ],
-      ),
+        ),
+        ResponsiveLayout.vGap(context, 16),
+        _SubmitPaymentButton(
+          label: estimated != null
+              ? 'Pay ${estimated.toStringAsFixed(0)} ETB via Chapa'
+              : 'Request Short Notes Access',
+          isLoading: _isSubmittingNotesPurchase,
+          onPressed: _submitShortNotesPurchase,
+        ),
+      ],
     );
   }
 
   Widget _buildCodeAndHistoryTab() {
-    return RefreshIndicator(
-      onRefresh: () => _loadData(forceRefresh: true),
-      color: AppColors.brandPrimary,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          _PaymentCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.vpn_key_rounded,
-                      color: AppColors.brandPrimary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
+    final fieldRadius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
+    return _buildTabScroll(
+      children: [
+        _PaymentCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.vpn_key_rounded,
+                    color: AppColors.brandPrimary,
+                    size: ResponsiveLayout.size(context, 20.0, min: 18.0),
+                  ),
+                  ResponsiveLayout.hGap(context, 8),
+                  Expanded(
+                    child: Text(
                       'Redeem School Activation Code',
-                      style: AppTypography.titleMd.copyWith(
-                        fontSize: 15,
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Have an institutional license code from your school? Enter it below to unlock covered subjects and notes immediately.',
-                  style: AppTypography.labelMdMedium.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _keyController,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: InputDecoration(
-                    hintText: 'KUTA-XXXX-XXXX',
-                    prefixIcon: const Icon(
-                      Icons.confirmation_number_outlined,
-                      color: AppColors.brandPrimary,
-                      size: 20,
-                    ),
-                    filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: AppColors.brandPrimary,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: ElevatedButton(
-                    onPressed: _isRedeemingKey ? null : _redeemActivationKey,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.orange500,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: _isRedeemingKey
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
+                      style: AppTypography.titleMd
+                          .copyWith(
+                            fontSize: 15,
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
                           )
-                        : Text(
-                            'Activate School License',
-                            style: AppTypography.labelMd.copyWith(
-                              fontFamily: AppTypography.fontFamilyPoppins,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                  ),
-                ),
-                if (_redeemResult != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFA7F3D0)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _redeemResult!.message,
-                          style: AppTypography.labelMdSemiBold.copyWith(
-                            color: const Color(0xFF065F46),
-                          ),
-                        ),
-                        if (_redeemResult!.schoolName != null)
-                          Text(
-                            'School: ${_redeemResult!.schoolName}',
-                            style: AppTypography.labelMdMedium.copyWith(
-                              color: const Color(0xFF047857),
-                            ),
-                          ),
-                        if (_redeemResult!.summary != null)
-                          Text(
-                            'Package: ${_redeemResult!.summary}',
-                            style: AppTypography.labelMdMedium.copyWith(
-                              color: const Color(0xFF047857),
-                            ),
-                          ),
-                      ],
+                          .responsive(context),
                     ),
                   ),
                 ],
+              ),
+              ResponsiveLayout.vGap(context, 6),
+              Text(
+                'Have an institutional license code from your school? Enter it below to unlock covered subjects and notes immediately.',
+                style: AppTypography.labelMdMedium
+                    .copyWith(
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    )
+                    .responsive(context),
+              ),
+              ResponsiveLayout.vGap(context, 12),
+              TextField(
+                controller: _keyController,
+                textCapitalization: TextCapitalization.characters,
+                style: AppTypography.bodyMdMedium
+                    .copyWith(color: AppColors.textPrimary)
+                    .responsive(context),
+                decoration: InputDecoration(
+                  hintText: 'KUTA-XXXX-XXXX',
+                  hintStyle: AppTypography.bodyMd
+                      .copyWith(color: const Color(0xFF94A3B8))
+                      .responsive(context),
+                  prefixIcon: Icon(
+                    Icons.confirmation_number_outlined,
+                    color: AppColors.brandPrimary,
+                    size: ResponsiveLayout.size(context, 20.0, min: 18.0),
+                  ),
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: ResponsiveLayout.symmetric(
+                    context,
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: fieldRadius,
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: fieldRadius,
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: fieldRadius,
+                    borderSide: const BorderSide(
+                      color: AppColors.brandPrimary,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              ResponsiveLayout.vGap(context, 12),
+              SizedBox(
+                width: double.infinity,
+                height: ResponsiveLayout.size(context, 50.0, min: 48.0),
+                child: ElevatedButton(
+                  onPressed: _isRedeemingKey ? null : _redeemActivationKey,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.orange500,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 48),
+                    padding: ResponsiveLayout.symmetric(
+                      context,
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: fieldRadius,
+                    ),
+                  ),
+                  child: _isRedeemingKey
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Activate School License',
+                            maxLines: 1,
+                            style: AppTypography.labelMd
+                                .copyWith(
+                                  fontFamily: AppTypography.fontFamilyPoppins,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                )
+                                .responsive(context),
+                          ),
+                        ),
+                ),
+              ),
+              if (_redeemResult != null) ...[
+                ResponsiveLayout.vGap(context, 12),
+                Container(
+                  width: double.infinity,
+                  padding: ResponsiveLayout.all(context, 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: fieldRadius,
+                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _redeemResult!.message,
+                        style: AppTypography.labelMdSemiBold
+                            .copyWith(color: const Color(0xFF065F46))
+                            .responsive(context),
+                      ),
+                      if (_redeemResult!.schoolName != null)
+                        Text(
+                          'School: ${_redeemResult!.schoolName}',
+                          style: AppTypography.labelMdMedium
+                              .copyWith(color: const Color(0xFF047857))
+                              .responsive(context),
+                        ),
+                      if (_redeemResult!.summary != null)
+                        Text(
+                          'Package: ${_redeemResult!.summary}',
+                          style: AppTypography.labelMdMedium
+                              .copyWith(color: const Color(0xFF047857))
+                              .responsive(context),
+                        ),
+                    ],
+                  ),
+                ),
               ],
+            ],
+          ),
+        ),
+        ResponsiveLayout.vGap(context, 16),
+        Text(
+          'My Purchase Requests',
+          style: AppTypography.titleMd
+              .copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(context),
+        ),
+        ResponsiveLayout.vGap(context, 8),
+        if (_purchases.isEmpty)
+          const _PaymentCard(
+            child: _EmptyNotice(
+              'No payment requests yet. Choose an Exam or Short Notes bundle to get started.',
+            ),
+          )
+        else
+          ..._purchases.map(
+            (record) => Padding(
+              padding: EdgeInsets.only(
+                bottom: ResponsiveLayout.size(context, 10),
+              ),
+              child: _PurchaseHistoryCard(record: record),
             ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            'My Purchase Requests',
-            style: AppTypography.titleMd.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (_purchases.isEmpty)
-            const _PaymentCard(
-              child: _EmptyNotice(
-                'No payment requests yet. Choose an Exam or Short Notes bundle to get started.',
-              ),
-            )
-          else
-            ..._purchases.map(
-              (record) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _PurchaseHistoryCard(record: record),
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -1092,9 +1217,12 @@ class _PaymentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 16.0, min: 12.0),
+    );
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -1106,12 +1234,12 @@ class _PaymentCard extends StatelessWidget {
       child: Material(
         color: Colors.white,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: radius,
           side: const BorderSide(color: Color(0xFFE5E7EB)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: ResponsiveLayout.all(context, 16),
           child: child,
         ),
       ),
@@ -1138,18 +1266,62 @@ class _SelectableItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
+    final stackedTrailing = MediaQuery.textScalerOf(context).scale(13) > 15;
+    final Widget? trailing = isUnlocked
+        ? Container(
+            padding: ResponsiveLayout.symmetric(
+              context,
+              horizontal: 8,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(
+                ResponsiveLayout.size(context, 8.0, min: 6.0),
+              ),
+            ),
+            child: Text(
+              'Unlocked',
+              style: AppTypography.labelSm
+                  .copyWith(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    color: const Color(0xFF047857),
+                  )
+                  .responsive(context),
+            ),
+          )
+        : (priceLabel != null
+            ? Text(
+                priceLabel!,
+                style: AppTypography.labelMdSemiBold
+                    .copyWith(
+                      fontFamily: AppTypography.fontFamilyPoppins,
+                      color: AppColors.brandPrimary,
+                    )
+                    .responsive(context),
+              )
+            : null);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: ResponsiveLayout.size(context, 8)),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: ResponsiveLayout.symmetric(
+            context,
+            horizontal: 12,
+            vertical: 12,
+          ),
           decoration: BoxDecoration(
             color: isSelected
                 ? AppColors.brandPrimary.withValues(alpha: 0.06)
                 : const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: radius,
             border: Border.all(
               color: isSelected
                   ? AppColors.brandPrimary
@@ -1166,59 +1338,46 @@ class _SelectableItemTile extends StatelessWidget {
                 color: isSelected
                     ? AppColors.brandPrimary
                     : const Color(0xFF94A3B8),
-                size: 22,
+                size: ResponsiveLayout.size(context, 22.0, min: 20.0),
               ),
-              const SizedBox(width: 10),
+              ResponsiveLayout.hGap(context, 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      style: AppTypography.labelMd.copyWith(
-                        fontFamily: AppTypography.fontFamilyPoppins,
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: AppTypography.labelMd
+                          .copyWith(
+                            fontFamily: AppTypography.fontFamilyPoppins,
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w500,
+                          )
+                          .responsive(context),
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                      ResponsiveLayout.vGap(context, 2),
                       Text(
                         subtitle!,
-                        style: AppTypography.labelMdMedium.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTypography.labelMdMedium
+                            .copyWith(color: AppColors.textSecondary)
+                            .responsive(context),
+                      ),
+                    ],
+                    if (stackedTrailing && trailing != null) ...[
+                      ResponsiveLayout.vGap(context, 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: trailing,
                       ),
                     ],
                   ],
                 ),
               ),
-              if (isUnlocked)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Unlocked',
-                    style: AppTypography.labelSm.copyWith(
-                      fontFamily: AppTypography.fontFamilyPoppins,
-                      color: const Color(0xFF047857),
-                    ),
-                  ),
-                )
-              else if (priceLabel != null)
-                Text(
-                  priceLabel!,
-                  style: AppTypography.labelMdSemiBold.copyWith(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    color: AppColors.brandPrimary,
-                  ),
-                ),
+              if (!stackedTrailing && trailing != null) ...[
+                ResponsiveLayout.hGap(context, 8),
+                trailing,
+              ],
             ],
           ),
         ),
@@ -1251,70 +1410,102 @@ class _PurchaseHistoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.brandPrimary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  record.category,
-                  style: AppTypography.labelSm.copyWith(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    color: AppColors.brandPrimary,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: ResponsiveLayout.size(context, 8),
+              runSpacing: ResponsiveLayout.size(context, 6),
+              children: [
+                Container(
+                  padding: ResponsiveLayout.symmetric(
+                    context,
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.brandPrimary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(
+                      ResponsiveLayout.size(context, 6.0, min: 5.0),
+                    ),
+                  ),
+                  child: Text(
+                    record.category,
+                    style: AppTypography.labelSm
+                        .copyWith(
+                          fontFamily: AppTypography.fontFamilyPoppins,
+                          color: AppColors.brandPrimary,
+                        )
+                        .responsive(context),
                   ),
                 ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  upperStatus,
-                  style: AppTypography.labelSm.copyWith(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    color: fg,
+                Container(
+                  padding: ResponsiveLayout.symmetric(
+                    context,
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(
+                      ResponsiveLayout.size(context, 8.0, min: 6.0),
+                    ),
+                  ),
+                  child: Text(
+                    upperStatus,
+                    style: AppTypography.labelSm
+                        .copyWith(
+                          fontFamily: AppTypography.fontFamilyPoppins,
+                          color: fg,
+                        )
+                        .responsive(context),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            record.description,
-            style: AppTypography.labelMd.copyWith(
-              fontFamily: AppTypography.fontFamilyPoppins,
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Text(
-                [
-                  if (record.includesExams) 'Exams',
-                  if (record.includesShortNotes) 'Short Notes',
-                ].join(' + '),
-                style: AppTypography.labelMdMedium.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const Spacer(),
-              if (record.amount != null)
+          ResponsiveLayout.vGap(context, 8),
+          Text(
+            record.description,
+            style: AppTypography.labelMd
+                .copyWith(
+                  fontFamily: AppTypography.fontFamilyPoppins,
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                )
+                .responsive(context),
+          ),
+          ResponsiveLayout.vGap(context, 4),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: ResponsiveLayout.size(context, 8),
+              runSpacing: ResponsiveLayout.size(context, 4),
+              children: [
                 Text(
-                  '${record.amount!.toStringAsFixed(0)} ${record.currency}',
-                  style: AppTypography.labelMdSemiBold.copyWith(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    color: AppColors.textPrimary,
-                  ),
+                  [
+                    if (record.includesExams) 'Exams',
+                    if (record.includesShortNotes) 'Short Notes',
+                  ].join(' + '),
+                  style: AppTypography.labelMdMedium
+                      .copyWith(color: AppColors.textSecondary)
+                      .responsive(context),
                 ),
-            ],
+                if (record.amount != null)
+                  Text(
+                    '${record.amount!.toStringAsFixed(0)} ${record.currency}',
+                    style: AppTypography.labelMdSemiBold
+                        .copyWith(
+                          fontFamily: AppTypography.fontFamilyPoppins,
+                          color: AppColors.textPrimary,
+                        )
+                        .responsive(context),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1336,7 +1527,7 @@ class _SubmitPaymentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 50,
+      height: ResponsiveLayout.size(context, 50.0, min: 48.0),
       width: double.infinity,
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
@@ -1344,8 +1535,16 @@ class _SubmitPaymentButton extends StatelessWidget {
           backgroundColor: AppColors.orange500,
           foregroundColor: Colors.white,
           elevation: 0,
+          minimumSize: const Size(0, 48),
+          padding: ResponsiveLayout.symmetric(
+            context,
+            horizontal: 16,
+            vertical: 12,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(
+              ResponsiveLayout.size(context, 12.0, min: 10.0),
+            ),
           ),
         ),
         child: isLoading
@@ -1357,12 +1556,18 @@ class _SubmitPaymentButton extends StatelessWidget {
                   color: Colors.white,
                 ),
               )
-            : Text(
-                label,
-                style: AppTypography.labelMd.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: AppTypography.labelMd
+                      .copyWith(
+                        fontFamily: AppTypography.fontFamilyPoppins,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      )
+                      .responsive(context),
                 ),
               ),
       ),
@@ -1378,10 +1583,12 @@ class _EmptyNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: ResponsiveLayout.symmetric(context, vertical: 12),
       child: Text(
         text,
-        style: AppTypography.labelMdMedium.copyWith(color: AppColors.textSecondary),
+        style: AppTypography.labelMdMedium
+            .copyWith(color: AppColors.textSecondary)
+            .responsive(context),
       ),
     );
   }
@@ -1395,50 +1602,89 @@ class _ErrorRetryView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Unable to load payments',
-              style: AppTypography.titleMd.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final verticalPadding = ResponsiveLayout.size(context, 24.0);
+        final minHeight = constraints.maxHeight - verticalPadding * 2;
+        return SingleChildScrollView(
+          padding: ResponsiveLayout.all(context, 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: minHeight > 0 ? minHeight : 0.0,
             ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: AppTypography.labelMdMedium.copyWith(
-                color: AppColors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _paymentOutlineBlue,
-                side: const BorderSide(color: _paymentOutlineBlue, width: 1.4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: ResponsiveLayout.isTablet(context) ? 560.0 : 420.0,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Unable to load payments',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.titleMd
+                          .copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          )
+                          .responsive(context),
+                    ),
+                    ResponsiveLayout.vGap(context, 8),
+                    Text(
+                      message,
+                      style: AppTypography.labelMdMedium
+                          .copyWith(color: AppColors.textSecondary)
+                          .responsive(context),
+                      textAlign: TextAlign.center,
+                    ),
+                    ResponsiveLayout.vGap(context, 16),
+                    OutlinedButton.icon(
+                      onPressed: onRetry,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _paymentOutlineBlue,
+                        minimumSize: const Size(0, 48),
+                        padding: ResponsiveLayout.symmetric(
+                          context,
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        side: const BorderSide(
+                          color: _paymentOutlineBlue,
+                          width: 1.4,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            ResponsiveLayout.size(context, 10.0, min: 8.0),
+                          ),
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.refresh,
+                        size: ResponsiveLayout.size(context, 18.0, min: 16.0),
+                      ),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Retry',
+                          maxLines: 1,
+                          style: AppTypography.labelMd
+                              .copyWith(
+                                fontFamily: AppTypography.fontFamilyPoppins,
+                                color: _paymentOutlineBlue,
+                                fontWeight: FontWeight.w600,
+                              )
+                              .responsive(context),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              icon: const Icon(Icons.refresh, size: 18),
-              label: Text(
-                'Retry',
-                style: AppTypography.labelMd.copyWith(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  color: _paymentOutlineBlue,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1456,25 +1702,45 @@ class _BlueOutlineChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 10.0, min: 8.0),
+    );
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: radius,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        padding: ResponsiveLayout.symmetric(
+          context,
+          horizontal: 13,
+          vertical: 8,
+        ),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFEFF6FF) : Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: radius,
           border: Border.all(
             color: selected ? _paymentOutlineBlue : const Color(0xFFE2E8F0),
             width: selected ? 1.5 : 1.0,
           ),
         ),
-        child: Text(
-          label,
-          style: AppTypography.labelMdMedium.copyWith(
-            fontFamily: AppTypography.fontFamilyPoppins,
-            color: selected ? _paymentOutlineBlue : AppColors.textPrimary,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32, minWidth: 44),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: AppTypography.labelMdMedium
+                  .copyWith(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    color: selected
+                        ? _paymentOutlineBlue
+                        : AppColors.textPrimary,
+                    fontWeight:
+                        selected ? FontWeight.w600 : FontWeight.w500,
+                  )
+                  .responsive(context),
+            ),
           ),
         ),
       ),

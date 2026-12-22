@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/responsive_layout.dart';
 
 /// Expandable support & settings menu list on the Profile screen.
 ///
@@ -36,7 +37,9 @@ class _ProfileMenuListState extends State<ProfileMenuList> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 16.0, min: 12.0),
+        ),
         border: Border.all(
           color: const Color(0xFFE5E7EB),
           width: 1.0,
@@ -107,9 +110,10 @@ class _ExpandableMenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cornerRadius = ResponsiveLayout.size(context, 16.0, min: 12.0);
     final radius = BorderRadius.vertical(
-      top: isFirst ? const Radius.circular(16) : Radius.zero,
-      bottom: isLast ? const Radius.circular(16) : Radius.zero,
+      top: isFirst ? Radius.circular(cornerRadius) : Radius.zero,
+      bottom: isLast ? Radius.circular(cornerRadius) : Radius.zero,
     );
 
     return Column(
@@ -124,33 +128,40 @@ class _ExpandableMenuTile extends StatelessWidget {
             borderRadius: isExpanded && isLast ? BorderRadius.zero : radius,
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 22,
-                    color: AppColors.brandPrimary,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: AppTypography.bodyMdMedium.copyWith(
-                        color: AppColors.textPrimary,
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 16,
+                vertical: 15,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: ResponsiveLayout.size(context, 22.0, min: 20.0),
+                      color: AppColors.brandPrimary,
+                    ),
+                    ResponsiveLayout.hGap(context, 14),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: AppTypography.bodyMdMedium
+                            .copyWith(color: AppColors.textPrimary)
+                            .responsive(context),
                       ),
                     ),
-                  ),
-                  AnimatedRotation(
-                    turns: isExpanded ? 0.25 : 0.0,
-                    duration: const Duration(milliseconds: 200),
-                    child: const Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: Color(0xFF94A3B8),
+                    AnimatedRotation(
+                      turns: isExpanded ? 0.25 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        size: ResponsiveLayout.size(context, 20.0, min: 18.0),
+                        color: const Color(0xFF94A3B8),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -162,13 +173,20 @@ class _ExpandableMenuTile extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: isLast
-                  ? const BorderRadius.vertical(bottom: Radius.circular(16))
+                  ? BorderRadius.vertical(
+                      bottom: Radius.circular(cornerRadius),
+                    )
                   : BorderRadius.zero,
               border: const Border(
                 top: BorderSide(color: Color(0xFFF1F5F9), width: 1),
               ),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            padding: EdgeInsets.fromLTRB(
+              ResponsiveLayout.size(context, 16),
+              ResponsiveLayout.size(context, 12),
+              ResponsiveLayout.size(context, 16),
+              ResponsiveLayout.size(context, 16),
+            ),
             child: expandedChild,
           ),
           crossFadeState: isExpanded
@@ -193,78 +211,110 @@ class _PaymentMethodsDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLargeText = MediaQuery.textScalerOf(context).scale(10) > 11.5;
+    final badge = Container(
+      padding: ResponsiveLayout.symmetric(context, horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDCFCE7),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 8.0, min: 6.0),
+        ),
+      ),
+      child: Text(
+        'ACTIVE GATEWAY',
+        style: AppTypography.labelSm
+            .copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF15803D),
+            )
+            .responsive(context),
+      ),
+    );
+    final iconBox = Container(
+      width: ResponsiveLayout.size(context, 34.0, min: 32.0),
+      height: ResponsiveLayout.size(context, 34.0, min: 32.0),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDCFCE7),
+        borderRadius: BorderRadius.circular(
+          ResponsiveLayout.size(context, 10.0, min: 8.0),
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.verified_user_outlined,
+        color: const Color(0xFF15803D),
+        size: ResponsiveLayout.size(context, 18.0, min: 16.0),
+      ),
+    );
+    final title = Text(
+      'Chapa Payment',
+      style: AppTypography.labelMd
+          .copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+          )
+          .responsive(context),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.verified_user_outlined,
-                color: Color(0xFF15803D),
-                size: 18,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Chapa Payment',
-                style: AppTypography.labelMd.copyWith(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                'ACTIVE GATEWAY',
-                style: AppTypography.labelSm.copyWith(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF15803D),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
+        if (isLargeText) ...[
+          Row(
+            children: [
+              iconBox,
+              ResponsiveLayout.hGap(context, 10),
+              Expanded(child: title),
+            ],
+          ),
+          ResponsiveLayout.vGap(context, 8),
+          badge,
+        ] else
+          Row(
+            children: [
+              iconBox,
+              ResponsiveLayout.hGap(context, 10),
+              Expanded(child: title),
+              badge,
+            ],
+          ),
+        ResponsiveLayout.vGap(context, 10),
         Text(
           'All individual exam, year, subject, and short-notes payments are processed through Chapa.',
-          style: AppTypography.labelMdMedium.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.45,
-          ),
+          style: AppTypography.labelMdMedium
+              .copyWith(
+                color: AppColors.textSecondary,
+                height: 1.45,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 12),
+        ResponsiveLayout.vGap(context, 12),
         Text(
           'Supported Channels',
-          style: AppTypography.labelSm.copyWith(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTypography.labelSm
+              .copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              )
+              .responsive(context),
         ),
-        const SizedBox(height: 8),
+        ResponsiveLayout.vGap(context, 8),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: ResponsiveLayout.size(context, 8),
+          runSpacing: ResponsiveLayout.size(context, 8),
           children: _channels.map((channel) {
             return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: ResponsiveLayout.symmetric(
+                context,
+                horizontal: 10,
+                vertical: 7,
+              ),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(
+                  ResponsiveLayout.size(context, 10.0, min: 8.0),
+                ),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
               child: Row(
@@ -272,15 +322,19 @@ class _PaymentMethodsDropdown extends StatelessWidget {
                 children: [
                   Icon(
                     channel.icon,
-                    size: 15,
+                    size: ResponsiveLayout.size(context, 15.0, min: 14.0),
                     color: AppColors.brandPrimary,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    channel.label,
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w600,
+                  ResponsiveLayout.hGap(context, 6),
+                  Flexible(
+                    child: Text(
+                      channel.label,
+                      style: AppTypography.labelSm
+                          .copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          )
+                          .responsive(context),
                     ),
                   ),
                 ],
@@ -300,20 +354,20 @@ class _HelpCenterDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
-        _InfoBullet(
+      children: [
+        const _InfoBullet(
           title: 'Unlocking Exams & Short Notes',
           body:
               'Tap the Payments button on your Profile to select specific exams, full subjects, exam years, or Short Notes packages.',
         ),
-        SizedBox(height: 10),
-        _InfoBullet(
+        ResponsiveLayout.vGap(context, 10),
+        const _InfoBullet(
           title: 'School Activation Codes',
           body:
               'If your school provided a key (e.g., KUTA-XXXX-XXXX), enter it in the School Activation Code card on your Profile to unlock your bundle.',
         ),
-        SizedBox(height: 10),
-        _InfoBullet(
+        ResponsiveLayout.vGap(context, 10),
+        const _InfoBullet(
           title: 'Need Assistance?',
           body:
               'Contact our student support team at support@kutalearning.com (Mon–Sat, 8:30 AM – 6:00 PM EAT) with your registered email.',
@@ -330,20 +384,20 @@ class _PrivacyPolicyDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: const [
-        _InfoBullet(
+      children: [
+        const _InfoBullet(
           title: 'Information We Collect',
           body:
               'We collect your name, email address, grade level, academic stream, and learning progress (exam attempts, scores, and bookmarks).',
         ),
-        SizedBox(height: 10),
-        _InfoBullet(
+        ResponsiveLayout.vGap(context, 10),
+        const _InfoBullet(
           title: 'How Your Data Is Used',
           body:
               'Your profile and study history are used strictly to personalize grade-appropriate papers, sync bookmarks, and unlock purchased bundles.',
         ),
-        SizedBox(height: 10),
-        _InfoBullet(
+        ResponsiveLayout.vGap(context, 10),
+        const _InfoBullet(
           title: 'Data Security & Control',
           body:
               'All API traffic and tokens are protected, and we never sell student data to third parties. You can update your profile details anytime from Edit Profile.',
@@ -366,17 +420,19 @@ class _InfoBullet extends StatelessWidget {
       children: [
         Text(
           title,
-          style: AppTypography.labelMdSemiBold.copyWith(
-            color: AppColors.textPrimary,
-          ),
+          style: AppTypography.labelMdSemiBold
+              .copyWith(color: AppColors.textPrimary)
+              .responsive(context),
         ),
-        const SizedBox(height: 2),
+        ResponsiveLayout.vGap(context, 2),
         Text(
           body,
-          style: AppTypography.labelMdMedium.copyWith(
-            color: AppColors.textSecondary,
-            height: 1.45,
-          ),
+          style: AppTypography.labelMdMedium
+              .copyWith(
+                color: AppColors.textSecondary,
+                height: 1.45,
+              )
+              .responsive(context),
         ),
       ],
     );

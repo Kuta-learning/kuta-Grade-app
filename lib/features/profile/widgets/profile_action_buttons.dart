@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/responsive_layout.dart';
 
 /// Action buttons row: Edit Profile (outlined blue) and
 /// Payments (filled orange CTA).
@@ -15,21 +16,34 @@ class ProfileActionButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final buttonHeight = ResponsiveLayout.size(context, 48.0, min: 48.0);
+    final radius = BorderRadius.circular(
+      ResponsiveLayout.size(context, 12.0, min: 10.0),
+    );
+    final iconSize = ResponsiveLayout.size(context, 17.0, min: 16.0);
+    final labelStyle = AppTypography.labelMdMedium
+        .copyWith(
+          fontFamily: AppTypography.fontFamilyPoppins,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        )
+        .responsive(context);
+
     return Row(
       children: [
         // Left: Edit Profile
         Expanded(
           child: Material(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: radius,
             child: InkWell(
               onTap: onEditProfile,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: radius,
               child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                height: buttonHeight,
+                padding: ResponsiveLayout.symmetric(context, horizontal: 10),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: radius,
                   border: Border.all(
                     color: const Color(0xFF1E5BB0),
                     width: 1.4,
@@ -42,19 +56,16 @@ class ProfileActionButtons extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.edit_outlined,
-                        size: 17,
-                        color: Color(0xFF1E5BB0),
+                        size: iconSize,
+                        color: const Color(0xFF1E5BB0),
                       ),
-                      const SizedBox(width: 6),
+                      ResponsiveLayout.hGap(context, 6),
                       Text(
                         'Edit Profile',
                         maxLines: 1,
-                        style: AppTypography.labelMdMedium.copyWith(
-                          fontFamily: AppTypography.fontFamilyPoppins,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        style: labelStyle.copyWith(
                           color: const Color(0xFF1E5BB0),
                         ),
                       ),
@@ -66,21 +77,21 @@ class ProfileActionButtons extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(width: 12),
+        ResponsiveLayout.hGap(context, 12),
 
         // Right: Payments
         Expanded(
           child: Material(
             color: const Color(0xFFFF6A00),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: radius,
             child: InkWell(
               onTap: onPayments,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: radius,
               child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                height: buttonHeight,
+                padding: ResponsiveLayout.symmetric(context, horizontal: 10),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: radius,
                 ),
                 alignment: Alignment.center,
                 child: FittedBox(
@@ -89,21 +100,16 @@ class ProfileActionButtons extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.payments_outlined,
-                        size: 17,
+                        size: iconSize,
                         color: Colors.white,
                       ),
-                      const SizedBox(width: 6),
+                      ResponsiveLayout.hGap(context, 6),
                       Text(
                         'Payments',
                         maxLines: 1,
-                        style: AppTypography.labelMdMedium.copyWith(
-                          fontFamily: AppTypography.fontFamilyPoppins,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
+                        style: labelStyle.copyWith(color: Colors.white),
                       ),
                     ],
                   ),

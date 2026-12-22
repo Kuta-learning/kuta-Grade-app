@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_typography.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/utils/responsive_layout.dart';
 import '../models/profile_model.dart';
+
 /// Circular avatar with the orange brand ring, soft peach glow, and a
 /// bottom-right pencil edit badge — matching the Figma profile header.
 /// The edit badge is visual-only this phase (avatar editing comes later).
@@ -33,8 +35,8 @@ class ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const badgeSize = 30.0;
-    const ringWidth = 3.5;
+    final badgeSize = ResponsiveLayout.size(context, 30.0, min: 26.0);
+    final ringWidth = ResponsiveLayout.size(context, 3.5, min: 3.0);
     final resolvedAvatar = ApiEndpoints.resolveMediaUrl(profile?.avatarUrl);
     final effectiveImageUrl = resolvedAvatar ??
         'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&auto=format&fit=crop';
@@ -67,7 +69,8 @@ class ProfileAvatar extends StatelessWidget {
               child: Image.network(
                 effectiveImageUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => _buildFallback(badgeSize),
+                errorBuilder: (context, error, stackTrace) =>
+                    _buildFallback(context),
               ),
             ),
           ),
@@ -96,9 +99,9 @@ class ProfileAvatar extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.edit,
-                    size: 14,
+                    size: ResponsiveLayout.size(context, 14.0, min: 12.0),
                     color: Colors.white,
                   ),
                 ),
@@ -109,27 +112,33 @@ class ProfileAvatar extends StatelessWidget {
     );
   }
 
-  Widget _buildFallback(double iconSize) {
+  Widget _buildFallback(BuildContext context) {
     final initials = _initials;
     if (initials.isEmpty) {
       return Container(
         color: const Color(0xFFE2E8F0),
-        child: const Icon(
+        child: Icon(
           Icons.person,
-          size: 48,
-          color: Color(0xFF0F4C97),
+          size: ResponsiveLayout.size(context, 48.0, min: 36.0),
+          color: const Color(0xFF0F4C97),
         ),
       );
     }
     return Container(
       color: const Color(0xFFE2E8F0),
       alignment: Alignment.center,
-      child: Text(
-        initials,
-        style: AppTypography.titleMdDesktop.copyWith(
-          fontSize: 28,
-          fontWeight: FontWeight.w700,
-          color: const Color(0xFF0F4C97),
+      padding: const EdgeInsets.all(8),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          initials,
+          style: AppTypography.titleMdDesktop
+              .copyWith(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF0F4C97),
+              )
+              .responsive(context),
         ),
       ),
     );

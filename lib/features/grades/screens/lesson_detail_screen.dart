@@ -9,7 +9,6 @@ import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/content_access.dart';
-import '../models/national_exam_models.dart';
 import '../models/note_models.dart';
 import '../models/topic_alignment_models.dart';
 import '../services/topic_alignment_service.dart';
@@ -440,7 +439,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                     fontFamily: AppTypography.fontFamilyPoppins,
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF1E5B94),
+                    color: Color(0xFF1E5B94),
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -1119,7 +1118,7 @@ class _SectionHeading extends StatelessWidget {
             fontFamily: AppTypography.fontFamilyPoppins,
             fontSize: 17.5,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF1E5B94),
+            color: Color(0xFF1E5B94),
             letterSpacing: -0.2,
           ),
         ),
@@ -1197,7 +1196,7 @@ class _DiagramCard extends StatelessWidget {
                 fontFamily: AppTypography.fontFamilyPoppins,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: const Color(0xFF4A3E38),
+                color: Color(0xFF4A3E38),
               ),
               textAlign: TextAlign.center,
             ),

@@ -11,7 +11,6 @@ import '../bloc/grades_bloc.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
 import '../models/note_models.dart';
-import '../models/topic_alignment_models.dart';
 import '../services/national_exam_service.dart';
 import '../services/topic_alignment_service.dart';
 
@@ -1038,7 +1037,7 @@ class _SubjectHeroCard extends StatelessWidget {
           fontFamily: AppTypography.fontFamilyOpenSans,
           fontSize: 60,
           fontWeight: FontWeight.w700,
-          color: const Color(0xFFFDE8DE),
+          color: Color(0xFFFDE8DE),
         ),
       );
     } else if (norm.contains('civic') || norm.contains('ethic')) {

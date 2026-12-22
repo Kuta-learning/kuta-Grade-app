@@ -828,7 +828,7 @@ Future<void> showRelatedShortNotesSheet(
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: notes.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (_, idx) {
                           final n = notes[idx];
                           return _RecommendedShortNoteTile(

@@ -384,7 +384,7 @@ class _QuizScreenState extends State<QuizScreen> {
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF475569),
+                        color: Color(0xFF475569),
                       ),
                     ),
                   ),
@@ -490,7 +490,7 @@ class _QuizScreenState extends State<QuizScreen> {
                                   fontFamily: AppTypography.fontFamilyOpenSans,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF64748B),
+                                  color: Color(0xFF64748B),
                                 ),
                               ),
                             )
