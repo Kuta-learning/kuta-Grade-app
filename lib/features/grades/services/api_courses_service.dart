@@ -85,8 +85,9 @@ class ApiCoursesService implements CoursesService {
           response.data,
           keys: const ['lesson', 'content', 'item'],
         );
-        if (lessonMap != null)
+        if (lessonMap != null) {
           return LessonDetailContentModel.fromJson(lessonMap);
+        }
       }
       throw Exception('Failed to load lesson');
     } on DioException catch (e) {
@@ -152,8 +153,9 @@ class ApiCoursesService implements CoursesService {
           response.data,
           keys: const ['attempt', 'result', 'submission'],
         );
-        if (resultMap != null)
+        if (resultMap != null) {
           return QuizSubmissionResponse.fromJson(resultMap);
+        }
       }
       throw Exception('Failed to submit quiz');
     } on DioException catch (e) {
@@ -176,8 +178,9 @@ class ApiCoursesService implements CoursesService {
           response.data,
           keys: const ['attempt', 'result', 'review'],
         );
-        if (reviewMap != null)
+        if (reviewMap != null) {
           return QuizAttemptReviewModel.fromJson(reviewMap);
+        }
       }
       throw Exception('Failed to load quiz review');
     } on DioException catch (e) {

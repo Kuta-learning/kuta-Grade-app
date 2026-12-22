@@ -111,7 +111,7 @@ class NationalExamService {
         ApiEndpoints.nationalExamsBySubject(subjectId),
         queryParameters: {
           'order': order,
-          if (gradeLevel != null) 'gradeLevel': gradeLevel,
+          'gradeLevel': ?gradeLevel,
         },
       );
 
@@ -196,8 +196,7 @@ class NationalExamService {
     try {
       final payload = {
         'answers': answers.map((a) => a.toSubmitJson()).toList(),
-        if (timeRemainingSeconds != null)
-          'timeRemainingSeconds': timeRemainingSeconds,
+        'timeRemainingSeconds': ?timeRemainingSeconds,
       };
       final response = await _apiClient.client.post(
         ApiEndpoints.submitExam(attemptId),
@@ -257,8 +256,7 @@ class NationalExamService {
         ApiEndpoints.pauseExamAttempt(attemptId),
         data: hasBody
             ? {
-                if (timeRemainingSeconds != null)
-                  'timeRemainingSeconds': timeRemainingSeconds,
+                'timeRemainingSeconds': ?timeRemainingSeconds,
                 if (answers != null)
                   'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
               }
@@ -337,7 +335,7 @@ class NationalExamService {
     final response = await _apiClient.client.get(
       ApiEndpoints.nationalExamsYears,
       queryParameters: {
-        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        'gradeLevel': ?gradeLevel,
         if (stream != null && stream.isNotEmpty) 'stream': stream,
       },
     );
@@ -356,7 +354,7 @@ class NationalExamService {
     final response = await _apiClient.client.get(
       ApiEndpoints.nationalExamsByYear(year),
       queryParameters: {
-        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        'gradeLevel': ?gradeLevel,
         if (stream != null && stream.isNotEmpty) 'stream': stream,
       },
     );

@@ -210,8 +210,9 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
     if (student != null) {
       if (student.name.trim().isNotEmpty) resolvedName = student.name.trim();
       if (student.gradeLevel > 0) resolvedGrade = student.gradeLevel;
-      if (student.stream.trim().isNotEmpty)
+      if (student.stream.trim().isNotEmpty) {
         resolvedStream = student.stream.trim();
+      }
     }
 
     if (resolvedName == null || resolvedGrade == null) {
@@ -370,7 +371,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                                         AppTypography.fontFamilyOpenSans,
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w500,
-                                    color: const Color(0xFF2563EB),
+                                    color: Color(0xFF2563EB),
                                   ),
                                 ),
                               ],
@@ -719,7 +720,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: const Color(0xFF475569),
+                    color: Color(0xFF475569),
                   ),
                 ),
               ),
@@ -977,7 +978,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                               fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
-                              color: const Color(0xFF475569),
+                              color: Color(0xFF475569),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1004,7 +1005,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF475569),
+                        color: Color(0xFF475569),
                       ),
                     ),
                   ],

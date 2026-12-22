@@ -23,7 +23,7 @@ class _TopicFilteringFakeNotesService implements NotesService {
       'subjectId': subjectId,
       'subjectTitle': 'Biology',
       'selectedGrade': gradeLevel ?? 10,
-      if (topicId != null) 'topicId': topicId,
+      'topicId': ?topicId,
       'chapters': [
         {
           'id': topicId == 'topic-flower' ? 'chap-flower' : 'chap-cell',

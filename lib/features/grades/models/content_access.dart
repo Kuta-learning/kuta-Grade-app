@@ -74,7 +74,7 @@ class ContentAccess {
         _asMap(json['access']) ??
         _asMap(json['accessInfo']) ??
         _asMap(json['entitlement']);
-    final source = <String, dynamic>{if (nested != null) ...nested, ...json};
+    final source = <String, dynamic>{...?nested, ...json};
 
     final hasMetadata =
         _accessKeys.any(source.containsKey) ||

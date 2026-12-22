@@ -44,8 +44,8 @@ class TopicAlignmentService {
       final response = await _apiClient.client.get(
         ApiEndpoints.studentSubjectTopics(subjectId),
         queryParameters: {
-          if (year != null) 'year': year,
-          if (gradeLevel != null) 'gradeLevel': gradeLevel,
+          'year': ?year,
+          'gradeLevel': ?gradeLevel,
         },
       );
 
@@ -89,8 +89,8 @@ class TopicAlignmentService {
         queryParameters: {
           'subjectId': subjectId,
           if (topicId != null && topicId.isNotEmpty) 'topicId': topicId,
-          if (year != null) 'year': year,
-          if (gradeLevel != null) 'gradeLevel': gradeLevel,
+          'year': ?year,
+          'gradeLevel': ?gradeLevel,
         },
       );
 
@@ -129,8 +129,8 @@ class TopicAlignmentService {
         queryParameters: {
           if (subjectId != null && subjectId.isNotEmpty) 'subjectId': subjectId,
           if (topicId != null && topicId.isNotEmpty) 'topicId': topicId,
-          if (gradeLevel != null) 'gradeLevel': gradeLevel,
-          if (year != null) 'year': year,
+          'gradeLevel': ?gradeLevel,
+          'year': ?year,
         },
       );
 

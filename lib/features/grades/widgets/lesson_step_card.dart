@@ -54,7 +54,7 @@ class LessonStepCard extends StatelessWidget {
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 13.5,
                     height: 1.45,
-                    color: const Color(0xFF334155),
+                    color: Color(0xFF334155),
                   ),
                   children: _buildSpans(step.text),
                 ),

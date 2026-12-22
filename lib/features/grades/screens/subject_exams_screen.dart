@@ -328,7 +328,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
 
   Future<void> _openFilterSheet() async {
     final grades = <int>{
-      if (_selectedGradeLevel != null) _selectedGradeLevel!,
+      ?_selectedGradeLevel,
       ..._papers.map((p) => p.gradeLevel).whereType<int>(),
       ...(_filteredQuestions?.map((q) => q.gradeLevel).whereType<int>() ??
           const <int>[]),

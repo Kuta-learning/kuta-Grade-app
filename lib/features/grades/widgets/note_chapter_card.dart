@@ -82,7 +82,7 @@ class NoteChapterCard extends StatelessWidget {
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF2E7D32),
+                          color: Color(0xFF2E7D32),
                         ),
                       ),
                     ],

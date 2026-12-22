@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/responsive_layout.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
@@ -114,45 +115,93 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // Full-screen error with retry when nothing is loaded yet
     if (profile == null && errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Something went wrong',
-                style: AppTypography.subtitleLg.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final verticalPadding = ResponsiveLayout.size(context, 24.0);
+          final minHeight = constraints.maxHeight - verticalPadding * 2;
+          return SingleChildScrollView(
+            padding: ResponsiveLayout.all(context, 24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: minHeight > 0 ? minHeight : 0.0,
               ),
-              const SizedBox(height: 8),
-              Text(
-                errorMessage,
-                style: AppTypography.bodyMd.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: () => context.read<ProfileBloc>().add(
-                  const ProfileLoadRequested(),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F4C97),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Something went wrong',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.subtitleLg
+                            .copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            )
+                            .responsive(context),
+                      ),
+                      ResponsiveLayout.vGap(context, 8),
+                      Text(
+                        errorMessage,
+                        style: AppTypography.bodyMd
+                            .copyWith(color: AppColors.textSecondary)
+                            .responsive(context),
+                        textAlign: TextAlign.center,
+                      ),
+                      ResponsiveLayout.vGap(context, 20),
+                      ElevatedButton.icon(
+                        onPressed: () => context.read<ProfileBloc>().add(
+                          const ProfileLoadRequested(),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F4C97),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(0, 48),
+                          padding: ResponsiveLayout.symmetric(
+                            context,
+                            horizontal: 18,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              ResponsiveLayout.size(
+                                context,
+                                10.0,
+                                min: 8.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.refresh,
+                          size: ResponsiveLayout.size(
+                            context,
+                            18.0,
+                            min: 16.0,
+                          ),
+                        ),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Try again',
+                            maxLines: 1,
+                            style: AppTypography.labelMd
+                                .copyWith(
+                                  fontFamily: AppTypography.fontFamilyPoppins,
+                                  fontWeight: FontWeight.w600,
+                                )
+                                .responsive(context),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Try again'),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       );
     }
 
@@ -161,26 +210,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
       physics: const AlwaysScrollableScrollPhysics(
         parent: ClampingScrollPhysics(),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 108),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ProfileHeaderCard(
-            profile: profile,
-            onEditTapped: () => _openEditProfile(context),
+      padding: ResponsiveLayout.only(
+        context,
+        left: 16,
+        top: 16,
+        right: 16,
+        bottom: 108,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: ResponsiveLayout.isTablet(context)
+                ? 560.0
+                : double.infinity,
           ),
-          const SizedBox(height: 12),
-          ProfileActionButtons(
-            onEditProfile: () => _openEditProfile(context),
-            onPayments: () => _openPayments(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ProfileHeaderCard(
+                profile: profile,
+                onEditTapped: () => _openEditProfile(context),
+              ),
+              ResponsiveLayout.vGap(context, 12),
+              ProfileActionButtons(
+                onEditProfile: () => _openEditProfile(context),
+                onPayments: () => _openPayments(context),
+              ),
+              ResponsiveLayout.vGap(context, 12),
+              ProfileActivationCodeCard(paymentService: widget.paymentService),
+              ResponsiveLayout.vGap(context, 12),
+              const ProfileMenuList(),
+              ResponsiveLayout.vGap(context, 14),
+              const ProfileLogoutButton(),
+            ],
           ),
-          const SizedBox(height: 12),
-          ProfileActivationCodeCard(paymentService: widget.paymentService),
-          const SizedBox(height: 12),
-          const ProfileMenuList(),
-          const SizedBox(height: 14),
-          const ProfileLogoutButton(),
-        ],
+        ),
       ),
     );
   }
@@ -213,23 +277,27 @@ class _ProfileAppBar extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: false,
       title: Text(
         'Kuta Learning',
-        style: AppTypography.headlineMd.copyWith(
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-          letterSpacing: -0.2,
-        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.headlineMd
+            .copyWith(
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              letterSpacing: -0.2,
+            )
+            .responsive(context),
       ),
       actions: [
         IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.notifications_none_rounded,
             color: Colors.white,
-            size: 24,
+            size: ResponsiveLayout.size(context, 24.0, min: 22.0),
           ),
           tooltip: 'Notifications',
           onPressed: onNotificationsPressed,
         ),
-        const SizedBox(width: 4),
+        ResponsiveLayout.hGap(context, 4),
       ],
     );
   }

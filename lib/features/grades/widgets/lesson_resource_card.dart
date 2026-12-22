@@ -63,7 +63,7 @@ class LessonResourceCard extends StatelessWidget {
                     fontFamily: AppTypography.fontFamilyPoppins,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF0F172A),
+                    color: Color(0xFF0F172A),
                     letterSpacing: -0.2,
                   ),
                   maxLines: 1,
