@@ -19,6 +19,10 @@ class NationalExamResultScreen extends StatefulWidget {
   final String attemptId;
   final String title;
   final String? examId;
+  final bool isCustomExam;
+  final String? subjectId;
+  final String? subjectName;
+  final int? gradeLevel;
 
   /// Passed directly from the submit response so the screen renders instantly.
   final ExamResultReview? initialReview;
@@ -37,6 +41,10 @@ class NationalExamResultScreen extends StatefulWidget {
     required this.attemptId,
     required this.title,
     this.examId,
+    this.isCustomExam = false,
+    this.subjectId,
+    this.subjectName,
+    this.gradeLevel,
     this.initialReview,
     this.fallbackQuestions,
     this.fallbackAnswers,
@@ -119,6 +127,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           questionId: q.id,
           order: q.order ?? (i + 1),
           questionText: q.text,
+          imageUrl: q.imageUrl,
           selectedOptionId: selectedId,
           selectedOptionText: selectedText,
           selectedOptionLabel: selectedLabel,
@@ -126,6 +135,16 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           correctOptionText: correctText,
           correctOptionLabel: correctLabel,
           isCorrect: false, // will be resolved via _resolveItem if needed
+          topicId: q.topicId ?? review.topicId,
+          topicName: q.topicName ?? review.topicName,
+          subjectId: q.subjectId ?? review.subjectId ?? widget.subjectId,
+          subjectName:
+              q.subjectName ?? review.subjectName ?? widget.subjectName,
+          examId: q.examId ?? review.examId,
+          examTitle: q.examTitle ?? review.examTitle,
+          year: q.year ?? review.year,
+          gradeLevel:
+              q.gradeLevel ?? review.gradeLevel ?? widget.gradeLevel,
         ),
       );
     }
@@ -139,7 +158,9 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       _errorMessage = null;
     });
     try {
-      var result = await _service.getExamAttemptResult(widget.attemptId);
+      var result = widget.isCustomExam
+          ? await _alignmentService.getCustomExamAttempt(widget.attemptId)
+          : await _service.getExamAttemptResult(widget.attemptId);
       if (result.questions.isEmpty) {
         result = _populateWithFallbackQuestions(result);
       }
@@ -162,7 +183,9 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   Future<void> _fetchFullReview() async {
     setState(() => _isLoadingBreakdown = true);
     try {
-      final full = await _service.getExamAttemptResult(widget.attemptId);
+      final full = widget.isCustomExam
+          ? await _alignmentService.getCustomExamAttempt(widget.attemptId)
+          : await _service.getExamAttemptResult(widget.attemptId);
       if (!mounted) return;
       if (full.questions.isNotEmpty) {
         setState(() => _result = full);
@@ -342,7 +365,10 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                 correctCount,
                 wrongCount,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              // ── Topic-Aligned Short Notes Summary Section ────────────────
+              _buildRecommendedTopicsSection(result),
 
               // ── Question Breakdown ───────────────────────────────────────
               Text(
@@ -443,7 +469,9 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           bottom: 24,
           child: Row(
             children: [
-              if (effectiveExamId != null && effectiveExamId.isNotEmpty) ...[
+              if (!widget.isCustomExam &&
+                  effectiveExamId != null &&
+                  effectiveExamId.isNotEmpty) ...[
                 Expanded(
                   child: SizedBox(
                     height: 52,
@@ -964,6 +992,138 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     );
   }
 
+  Widget _buildRecommendedTopicsSection(ExamResultReview result) {
+    final topicEntries = <String, ({String name, bool hasMissed})>{};
+
+    void recordTopic(String? id, String? name, {required bool missed}) {
+      final cleanId = id?.trim() ?? '';
+      if (cleanId.isEmpty) return;
+      final existing = topicEntries[cleanId];
+      final cleanName = (name != null && name.trim().isNotEmpty)
+          ? name.trim()
+          : (existing?.name ?? 'Topic');
+      topicEntries[cleanId] = (
+        name: cleanName,
+        hasMissed: (existing?.hasMissed ?? false) || missed,
+      );
+    }
+
+    for (final q in result.questions) {
+      recordTopic(q.topicId, q.topicName, missed: !q.isCorrect);
+    }
+    if (topicEntries.isEmpty) {
+      recordTopic(result.topicId, result.topicName, missed: false);
+    }
+
+    if (topicEntries.isEmpty) return const SizedBox.shrink();
+
+    final sortedTopics = topicEntries.entries.toList()
+      ..sort((a, b) {
+        if (a.value.hasMissed == b.value.hasMissed) return 0;
+        return a.value.hasMissed ? -1 : 1;
+      });
+
+    final subjectId = result.subjectId ?? widget.subjectId;
+    final subjectName = result.subjectName ?? widget.subjectName;
+    final gradeLevel = result.gradeLevel ?? widget.gradeLevel;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.menu_book_rounded,
+                size: 16,
+                color: AppColors.orange500,
+              ),
+              SizedBox(width: 6),
+              Text(
+                'Related Short Notes by Topic',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyPoppins,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.headlineDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final entry in sortedTopics)
+                InkWell(
+                  onTap: () => showRelatedShortNotesSheet(
+                    context,
+                    topicId: entry.key,
+                    topicName: entry.value.name,
+                    subjectId: subjectId,
+                    subjectName: subjectName,
+                    gradeLevel: gradeLevel,
+                    service: _alignmentService,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: entry.value.hasMissed
+                          ? const Color(0xFFFFF7ED)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: entry.value.hasMissed
+                            ? const Color(0xFFFDBA74)
+                            : _borderColor,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          entry.value.name,
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: entry.value.hasMissed
+                                ? AppColors.orange900
+                                : AppColors.headlineDark,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 10,
+                          color: entry.value.hasMissed
+                              ? AppColors.orange900
+                              : AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatDivider() {
     return Container(width: 1, height: 36, color: _borderColor);
   }
@@ -1085,16 +1245,26 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       correctOptionLabel: correctLabel,
       isCorrect: isCorrect,
       explanation: item.explanation,
-      topicId: item.topicId,
-      topicName: item.topicName,
-      subjectId: item.subjectId ?? originalQ?.subjectId ?? _result?.subjectId,
+      topicId: item.topicId ?? originalQ?.topicId ?? _result?.topicId,
+      topicName: item.topicName ?? originalQ?.topicName ?? _result?.topicName,
+      subjectId:
+          item.subjectId ??
+          originalQ?.subjectId ??
+          _result?.subjectId ??
+          widget.subjectId,
       subjectName:
-          item.subjectName ?? originalQ?.subjectName ?? _result?.subjectName,
+          item.subjectName ??
+          originalQ?.subjectName ??
+          _result?.subjectName ??
+          widget.subjectName,
       examId: item.examId ?? originalQ?.examId,
       examTitle: item.examTitle ?? originalQ?.examTitle,
       year: item.year ?? originalQ?.year ?? _result?.year,
       gradeLevel:
-          item.gradeLevel ?? originalQ?.gradeLevel ?? _result?.gradeLevel,
+          item.gradeLevel ??
+          originalQ?.gradeLevel ??
+          _result?.gradeLevel ??
+          widget.gradeLevel,
     );
   }
 
@@ -1331,9 +1501,18 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                     context,
                     topicId: question.topicId!,
                     topicName: question.topicName,
-                    subjectId: question.subjectId ?? _result?.subjectId,
-                    subjectName: question.subjectName ?? _result?.subjectName,
-                    gradeLevel: question.gradeLevel ?? _result?.gradeLevel,
+                    subjectId:
+                        question.subjectId ??
+                        _result?.subjectId ??
+                        widget.subjectId,
+                    subjectName:
+                        question.subjectName ??
+                        _result?.subjectName ??
+                        widget.subjectName,
+                    gradeLevel:
+                        question.gradeLevel ??
+                        _result?.gradeLevel ??
+                        widget.gradeLevel,
                     service: _alignmentService,
                   ),
                   borderRadius: BorderRadius.circular(12),

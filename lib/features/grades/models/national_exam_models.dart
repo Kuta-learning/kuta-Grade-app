@@ -292,6 +292,12 @@ class ExamAttempt {
   final int? gradeLevel;
   final String? topicId;
   final String? topicName;
+  final bool isCustomExam;
+  final String? title;
+  final int? durationMinutes;
+  final int? totalQuestions;
+  final int? lockedExamsCount;
+  final int? passingScore;
 
   const ExamAttempt({
     required this.attemptId,
@@ -306,14 +312,24 @@ class ExamAttempt {
     this.gradeLevel,
     this.topicId,
     this.topicName,
+    this.isCustomExam = false,
+    this.title,
+    this.durationMinutes,
+    this.totalQuestions,
+    this.lockedExamsCount,
+    this.passingScore,
   });
 
   bool get isPaused => status?.toUpperCase() == 'PAUSED';
   bool get isInProgress => status?.toUpperCase() == 'IN_PROGRESS';
 
-  factory ExamAttempt.fromJson(Map<String, dynamic> json) {
+  factory ExamAttempt.fromJson(
+    Map<String, dynamic> json, {
+    bool isCustomExam = false,
+  }) {
     // Extract examId directly or from nested exam object/string
     final examObj = _examMap(json['exam']);
+    final filtersObj = _examMap(json['filters']);
     final examId =
         json['examId']?.toString() ??
         examObj?['id']?.toString() ??
@@ -369,18 +385,33 @@ class ExamAttempt {
       subjectId:
           json['subjectId']?.toString() ??
           subjectObj?['id']?.toString() ??
-          examObj?['subjectId']?.toString(),
+          examObj?['subjectId']?.toString() ??
+          filtersObj?['subjectId']?.toString(),
       subjectName:
           json['subjectName']?.toString() ??
           subjectObj?['name']?.toString() ??
           examObj?['subjectName']?.toString(),
-      year: _examInt(json['year'] ?? examObj?['year']),
-      gradeLevel: _examInt(
-        json['gradeLevel'] ?? json['grade'] ?? examObj?['gradeLevel'],
+      year: _examInt(
+        json['year'] ?? examObj?['year'] ?? filtersObj?['year'],
       ),
-      topicId: json['topicId']?.toString() ?? topicObj?['id']?.toString(),
+      gradeLevel: _examInt(
+        json['gradeLevel'] ??
+            json['grade'] ??
+            examObj?['gradeLevel'] ??
+            filtersObj?['gradeLevel'],
+      ),
+      topicId:
+          json['topicId']?.toString() ??
+          topicObj?['id']?.toString() ??
+          filtersObj?['topicId']?.toString(),
       topicName: json['topicName']?.toString() ?? topicObj?['name']?.toString(),
       questions: questions,
+      isCustomExam: isCustomExam || json['filters'] != null,
+      title: json['title']?.toString() ?? examObj?['title']?.toString(),
+      durationMinutes: _examInt(json['durationMinutes']),
+      totalQuestions: _examInt(json['totalQuestions']) ?? questions.length,
+      lockedExamsCount: _examInt(json['lockedExamsCount']),
+      passingScore: _examInt(json['passingScore']),
     );
   }
 }
@@ -589,6 +620,12 @@ class ExamQuestionReviewItem {
       correctOptLabel ??= co['label'] as String?;
     } else if (json['correctOption'] is String) {
       correctOptText ??= json['correctOption'] as String;
+    }
+
+    if (correctOptId == null &&
+        json['correctOptionIds'] is List &&
+        (json['correctOptionIds'] as List).isNotEmpty) {
+      correctOptId = (json['correctOptionIds'] as List).first?.toString();
     }
 
     // Inspect nested options array if present (in json or in qObj)

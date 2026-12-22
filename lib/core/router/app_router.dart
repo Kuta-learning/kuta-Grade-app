@@ -328,10 +328,42 @@ class AppRouter {
           final examId = state.uri.queryParameters['examId'] ?? '';
           final title = state.uri.queryParameters['title'] ?? 'National Exam';
           final preview = state.uri.queryParameters['preview'] == 'true';
+          final queryCustom = state.uri.queryParameters['custom'] == 'true';
+          final querySubjectId = state.uri.queryParameters['subjectId'];
+          final querySubjectName = state.uri.queryParameters['subjectName'];
+          final queryGrade = int.tryParse(
+            state.uri.queryParameters['gradeLevel'] ?? '',
+          );
+
+          final extra = state.extra;
+          ExamAttempt? initialAttempt;
+          bool isCustomExam = queryCustom;
+          String? subjectId = querySubjectId;
+          String? subjectName = querySubjectName;
+          int? gradeLevel = queryGrade;
+          if (extra is Map<String, dynamic>) {
+            if (extra['attempt'] is ExamAttempt) {
+              initialAttempt = extra['attempt'] as ExamAttempt;
+            }
+            if (extra['isCustomExam'] is bool) {
+              isCustomExam = extra['isCustomExam'] as bool;
+            }
+            subjectId ??= extra['subjectId'] as String?;
+            subjectName ??= extra['subjectName'] as String?;
+            if (extra['gradeLevel'] is int) {
+              gradeLevel ??= extra['gradeLevel'] as int;
+            }
+          }
+
           return NationalExamAttemptScreen(
             examId: examId,
             title: title,
             preview: preview,
+            initialAttempt: initialAttempt,
+            isCustomExam: isCustomExam,
+            subjectId: subjectId,
+            subjectName: subjectName,
+            gradeLevel: gradeLevel,
           );
         },
       ),
@@ -344,6 +376,13 @@ class AppRouter {
           final extra = state.extra;
           final examId = state.uri.queryParameters['examId'] ??
               (extra is Map<String, dynamic> ? extra['examId'] as String? : null);
+          var isCustomExam = state.uri.queryParameters['custom'] == 'true';
+          var subjectId = state.uri.queryParameters['subjectId'];
+          var subjectName = state.uri.queryParameters['subjectName'];
+          var gradeLevel = int.tryParse(
+            state.uri.queryParameters['gradeLevel'] ?? '',
+          );
+
           // Unpack rich data passed via context.pushReplacement(..., extra: {...})
           // so the result screen can render immediately without an extra network call.
           ExamResultReview? review;
@@ -359,11 +398,23 @@ class AppRouter {
             if (extra['answers'] is Map<String, String>) {
               answers = extra['answers'] as Map<String, String>;
             }
+            if (extra['isCustomExam'] is bool) {
+              isCustomExam = extra['isCustomExam'] as bool;
+            }
+            subjectId ??= extra['subjectId'] as String?;
+            subjectName ??= extra['subjectName'] as String?;
+            if (extra['gradeLevel'] is int) {
+              gradeLevel ??= extra['gradeLevel'] as int;
+            }
           }
           return NationalExamResultScreen(
             attemptId: attemptId,
             title: title,
             examId: examId,
+            isCustomExam: isCustomExam,
+            subjectId: subjectId,
+            subjectName: subjectName,
+            gradeLevel: gradeLevel,
             initialReview: review,
             fallbackQuestions: questions,
             fallbackAnswers: answers,
