@@ -16,7 +16,7 @@ void main() {
     expect(find.text('Excel in Your Exams'), findsOneWidget);
     expect(
       find.text(
-        'Personalized learning paths for Grade 6 to 8. Master complex topics with interactive practice and expert guidance.',
+        'Personalized learning paths for Grade 6, 8 & 12. Master complex topics with interactive practice and expert guidance.',
       ),
       findsOneWidget,
     );

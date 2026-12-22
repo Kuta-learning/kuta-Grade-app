@@ -13,6 +13,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    SharedPrefsStorage.resetForTesting();
   });
 
   test('Fresh install (no flags) resolves to RouteNames.onboarding', () async {
@@ -32,10 +33,32 @@ void main() {
   );
 
   test(
+    'Cached authUser without authToken resolves back to RouteNames.register',
+    () async {
+      final storage = await SharedPrefsStorage.getInstance();
+      await storage.setBool(StorageKeys.hasSeenOnboarding, value: true);
+
+      const user = UserModel(
+        id: 'student-123',
+        email: 'dawit@kuta.com',
+        name: 'Dawit Haile',
+        gradeLevel: GradeLevel.grade12,
+        academicStream: AcademicStream.natural,
+      );
+      await storage.setString(StorageKeys.authUser, user.toJsonString());
+      await storage.setBool(StorageKeys.hasSelectedGrade, value: true);
+
+      final route = await AppRouter.resolveInitialRoute();
+      expect(route, RouteNames.register);
+    },
+  );
+
+  test(
     'Registered user who has not selected grade resolves to RouteNames.gradeSelection',
     () async {
       final storage = await SharedPrefsStorage.getInstance();
       await storage.setBool(StorageKeys.hasSeenOnboarding, value: true);
+      await storage.setString(StorageKeys.authToken, 'valid-jwt');
 
       const user = UserModel(
         id: 'student-123',
@@ -56,6 +79,7 @@ void main() {
     () async {
       final storage = await SharedPrefsStorage.getInstance();
       await storage.setBool(StorageKeys.hasSeenOnboarding, value: true);
+      await storage.setString(StorageKeys.authToken, 'valid-jwt');
 
       const user = UserModel(
         id: 'student-123',
@@ -77,6 +101,7 @@ void main() {
     () async {
       final storage = await SharedPrefsStorage.getInstance();
       await storage.setBool(StorageKeys.hasSeenOnboarding, value: true);
+      await storage.setString(StorageKeys.authToken, 'valid-jwt');
 
       const user = UserModel(
         id: 'kid-123',
