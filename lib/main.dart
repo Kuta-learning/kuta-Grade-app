@@ -51,6 +51,9 @@ void main() async {
 
   final apiClient = ApiClient();
   final authService = ApiAuthService(apiClient: apiClient, storage: storage);
+  final authBloc = AuthBloc(authService)..add(const AuthCheckRequested());
+  apiClient.onSessionExpired = () => authBloc.add(const SessionExpired());
+
   final notesService = ApiNotesService(apiClient: apiClient);
   final coursesService = ApiCoursesService(apiClient: apiClient);
   final profileService = ApiProfileService(
@@ -62,9 +65,7 @@ void main() async {
   runApp(
     MultiBlocProvider(
       providers: [
-        BlocProvider<AuthBloc>(
-          create: (_) => AuthBloc(authService)..add(const AuthCheckRequested()),
-        ),
+        BlocProvider<AuthBloc>.value(value: authBloc),
         BlocProvider<NotesBloc>(create: (_) => NotesBloc(notesService)),
         BlocProvider<CoursesBloc>(create: (_) => CoursesBloc(coursesService)),
         BlocProvider<ProfileBloc>(

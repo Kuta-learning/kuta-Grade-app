@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../storage/shared_prefs_storage.dart';
 import '../storage/storage_keys.dart';
 import 'api_endpoints.dart';
@@ -12,20 +13,38 @@ import 'app_http_logger.dart';
 class AuthInterceptor extends QueuedInterceptor {
   final Dio dio;
   final Dio _refreshDio;
+  final VoidCallback? onSessionExpired;
 
-  AuthInterceptor({required this.dio})
-    : _refreshDio = Dio(
-        BaseOptions(
-          baseUrl: ApiEndpoints.baseUrl,
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 15),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-        ),
-      ) {
-    _refreshDio.interceptors.add(AppHttpLogger());
+  AuthInterceptor({
+    required this.dio,
+    Dio? refreshDio,
+    this.onSessionExpired,
+  }) : _refreshDio =
+           refreshDio ??
+           Dio(
+             BaseOptions(
+               baseUrl: ApiEndpoints.baseUrl,
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 15),
+               headers: {
+                 'Content-Type': 'application/json',
+                 'Accept': 'application/json',
+               },
+             ),
+           ) {
+    if (refreshDio == null) {
+      _refreshDio.interceptors.add(AppHttpLogger());
+    }
+  }
+
+  static bool _isPublicAuthPath(String path) {
+    return path.contains(ApiEndpoints.login) ||
+        path.contains(ApiEndpoints.register) ||
+        path.contains(ApiEndpoints.googleAuth) ||
+        path.contains(ApiEndpoints.refreshToken) ||
+        path.contains(ApiEndpoints.forgotPassword) ||
+        path.contains(ApiEndpoints.verifyOtp) ||
+        path.contains(ApiEndpoints.resetPassword);
   }
 
   @override
@@ -33,7 +52,7 @@ class AuthInterceptor extends QueuedInterceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    // Skip attaching token if already explicitly set (e.g. In custom requests)
+    // Skip attaching token if already explicitly set (e.g. in custom requests)
     if (!options.headers.containsKey('Authorization')) {
       final storage = SharedPrefsStorage.instanceOrNull;
       final token = await storage?.getString(StorageKeys.authToken);
@@ -51,19 +70,12 @@ class AuthInterceptor extends QueuedInterceptor {
     final response = err.response;
     final path = err.requestOptions.path;
 
-    // Only handle 401 Unauthorized errors
     final is401 = response?.statusCode == 401;
-
-    // Do NOT attempt token refresh for login, register, or refresh-token calls themselves
-    final isAuthEndpoint =
-        path.contains(ApiEndpoints.login) ||
-        path.contains(ApiEndpoints.register) ||
-        path.contains(ApiEndpoints.refreshToken);
-
+    final isPublicAuthEndpoint = _isPublicAuthPath(path);
     final alreadyRefreshed =
         err.requestOptions.extra['authRefreshAttempted'] == true;
 
-    if (is401 && !isAuthEndpoint && !alreadyRefreshed) {
+    if (is401 && !isPublicAuthEndpoint && !alreadyRefreshed) {
       final storage = SharedPrefsStorage.instanceOrNull;
       final refreshToken = await storage?.getString(
         StorageKeys.authRefreshToken,
@@ -71,7 +83,6 @@ class AuthInterceptor extends QueuedInterceptor {
 
       if (refreshToken != null && refreshToken.isNotEmpty) {
         try {
-          // Attempt token refresh via separate Dio instance
           final refreshResponse = await _refreshDio.post(
             ApiEndpoints.refreshToken,
             data: {'refreshToken': refreshToken},
@@ -101,12 +112,16 @@ class AuthInterceptor extends QueuedInterceptor {
             }
           }
         } catch (_) {
-          // Refresh failed - session has expired. Clear local token cache.
-          await storage?.remove(StorageKeys.authToken);
-          await storage?.remove(StorageKeys.authRefreshToken);
-          await storage?.remove(StorageKeys.authUser);
+          // Refresh failed — fall through to session clear below.
         }
       }
+
+      // Refresh token missing, invalid response, or refresh attempt failed.
+      await storage?.remove(StorageKeys.authToken);
+      await storage?.remove(StorageKeys.authRefreshToken);
+      await storage?.remove(StorageKeys.authUser);
+      await storage?.remove(StorageKeys.hasSelectedGrade);
+      onSessionExpired?.call();
     }
 
     handler.next(err);

@@ -55,3 +55,8 @@ final class LoginRequested extends AuthEvent {
 final class LogoutRequested extends AuthEvent {
   const LogoutRequested();
 }
+
+/// Dispatched when the backend session expires (401 after refresh failure).
+final class SessionExpired extends AuthEvent {
+  const SessionExpired();
+}

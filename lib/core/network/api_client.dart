@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'api_endpoints.dart';
 import 'app_http_logger.dart';
 import 'auth_interceptor.dart';
@@ -7,21 +8,29 @@ import 'auth_interceptor.dart';
 class ApiClient {
   final Dio dio;
 
-  ApiClient({Dio? customDio})
-      : dio = customDio ??
-            Dio(
-              BaseOptions(
-                baseUrl: ApiEndpoints.baseUrl,
-                connectTimeout: const Duration(seconds: 25),
-                receiveTimeout: const Duration(seconds: 25),
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json',
-                },
-              ),
-            ) {
+  /// Optional callback invoked when a protected request fails with 401 and
+  /// silent token refresh is impossible or fails.
+  VoidCallback? onSessionExpired;
+
+  ApiClient({Dio? customDio, this.onSessionExpired})
+    : dio =
+          customDio ??
+          Dio(
+            BaseOptions(
+              baseUrl: ApiEndpoints.baseUrl,
+              connectTimeout: const Duration(seconds: 25),
+              receiveTimeout: const Duration(seconds: 25),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+              },
+            ),
+          ) {
     dio.interceptors.addAll([
-      AuthInterceptor(dio: dio),
+      AuthInterceptor(
+        dio: dio,
+        onSessionExpired: () => onSessionExpired?.call(),
+      ),
       AppHttpLogger(),
     ]);
   }

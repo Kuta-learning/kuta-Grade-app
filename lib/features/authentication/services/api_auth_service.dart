@@ -97,12 +97,15 @@ class ApiAuthService implements AuthService {
         );
       }
 
-      // Persist user session & mark grade selection as pending
+      // Persist user session & mark grade selection from backend status
       await _storage.setString(
         StorageKeys.authUser,
         authResponse.user.toJsonString(),
       );
-      await _storage.setBool(StorageKeys.hasSelectedGrade, value: false);
+      await _storage.setBool(
+        StorageKeys.hasSelectedGrade,
+        value: authResponse.user.onboardingCompleted,
+      );
 
       return authResponse.user;
     } on DioException catch (e) {
@@ -147,9 +150,11 @@ class ApiAuthService implements AuthService {
   // ── Google Sign-In ─────────────────────────────────────────────────────
 
   Future<void>? _googleSignInInitFuture;
+  bool _googleSignInUsed = false;
 
   /// Initializes the Google Sign-In SDK exactly once per app session.
   Future<void> _ensureGoogleSignInInitialized() {
+    _googleSignInUsed = true;
     return _googleSignInInitFuture ??= GoogleSignIn.instance.initialize(
       // No google-services.json is used; the backend's Web Client ID is passed
       // as the server client so Google issues an ID token it can verify.
@@ -358,6 +363,13 @@ class ApiAuthService implements AuthService {
 
   @override
   Future<void> logout() async {
+    if (_googleSignInUsed) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {
+        // Ignore platform sign-out errors during local logout.
+      }
+    }
     await CacheManager.instance.clearAll();
     await _storage.remove(StorageKeys.authToken);
     await _storage.remove(StorageKeys.authRefreshToken);

@@ -391,24 +391,25 @@ class AppRouter {
       return RouteNames.onboarding;
     }
 
-    // 2. Check if user has registered / logged in (authenticated session)
+    // 2. Check if user has registered / logged in (authenticated session + token)
+    final authToken = await storage.getString(StorageKeys.authToken);
     final authUserRaw = await storage.getString(StorageKeys.authUser);
-    final isAuthenticated = authUserRaw != null && authUserRaw.isNotEmpty;
-    if (!isAuthenticated) {
+    final user = UserModel.fromJsonString(authUserRaw);
+    final hasValidToken = authToken != null && authToken.isNotEmpty;
+    if (!hasValidToken || user == null) {
       return RouteNames.register;
     }
 
     // 3. Check if user has completed grade & academic stream selection
-    final user = UserModel.fromJsonString(authUserRaw);
     final hasSelectedGrade =
         (await storage.getBool(StorageKeys.hasSelectedGrade) ?? false) ||
-        (user?.onboardingCompleted ?? false);
+        user.onboardingCompleted;
     if (!hasSelectedGrade) {
       return RouteNames.gradeSelection;
     }
 
     // 4. User is authenticated and grade is chosen: route to appropriate dashboard / exam screen
-    if (user != null && user.isKgStudent) {
+    if (user.isKgStudent) {
       return RouteNames.kgHome;
     }
     return RouteNames.grade12MatricExam;

@@ -31,7 +31,8 @@ final class AuthAuthenticated extends AuthState {
 
 /// No authenticated user; show login/register flow.
 final class AuthUnauthenticated extends AuthState {
-  const AuthUnauthenticated();
+  final bool sessionExpired;
+  const AuthUnauthenticated({this.sessionExpired = false});
 }
 
 /// An auth operation failed with a user-facing [message].

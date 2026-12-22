@@ -23,6 +23,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<LoginRequested>(_onLoginRequested);
     on<GoogleSignInRequested>(_onGoogleSignInRequested);
     on<LogoutRequested>(_onLogoutRequested);
+    on<SessionExpired>(_onSessionExpired);
   }
 
   /// Exposes the underlying [AuthService] so child widgets/blocs can share
@@ -75,14 +76,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     try {
-      final updated = event.user ??
+      final updated =
+          event.user ??
           await _authService.updateAcademicProfile(
             gradeLevel: event.gradeLevel,
             stream: event.stream,
           );
       emit(AuthAuthenticated(updated));
+    } on AuthException catch (e) {
+      emit(AuthFailure(e.message));
     } catch (_) {
-      // Keep existing state on error
+      emit(const AuthFailure('Failed to update your academic profile.'));
     }
   }
 
@@ -129,5 +133,15 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     await _authService.logout();
     await CacheManager.instance.clearAll();
     emit(const AuthUnauthenticated());
+  }
+
+  // ── Session Expired ────────────────────────────────────────────────────
+  Future<void> _onSessionExpired(
+    SessionExpired event,
+    Emitter<AuthState> emit,
+  ) async {
+    await _authService.logout();
+    await CacheManager.instance.clearAll();
+    emit(const AuthUnauthenticated(sessionExpired: true));
   }
 }

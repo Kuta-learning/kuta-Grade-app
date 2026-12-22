@@ -48,7 +48,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
-        if (state is AuthUnauthenticated) {
+        if (state is AuthUnauthenticated && !state.sessionExpired) {
           context.read<ProfileBloc>().add(const ProfileResetRequested());
           AppSnackBar.showSuccess(
             context,

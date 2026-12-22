@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'local_storage.dart';
 
@@ -11,6 +12,13 @@ class SharedPrefsStorage implements LocalStorage {
 
   static SharedPrefsStorage? _instance;
   static SharedPreferences? _prefs;
+
+  /// Clears the cached singleton in unit/widget tests between `setUp()` calls.
+  @visibleForTesting
+  static void resetForTesting() {
+    _instance = null;
+    _prefs = null;
+  }
 
   /// Synchronous accessor once warmed up in [main].
   static SharedPrefsStorage get instance {

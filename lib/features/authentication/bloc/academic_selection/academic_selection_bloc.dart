@@ -93,7 +93,12 @@ class AcademicSelectionBloc
         status: AcademicSelectionStatus.success,
         updatedUser: updatedUser,
       ));
-    } catch (e) {
+    } on AuthException catch (e) {
+      emit(state.copyWith(
+        status: AcademicSelectionStatus.failure,
+        errorMessage: e.message,
+      ));
+    } catch (_) {
       emit(state.copyWith(
         status: AcademicSelectionStatus.failure,
         errorMessage: 'Failed to save academic profile. Please try again.',
