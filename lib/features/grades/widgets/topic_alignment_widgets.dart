@@ -5,11 +5,253 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_snackbar.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
 import '../models/topic_alignment_models.dart';
 import '../services/topic_alignment_service.dart';
 import 'content_access_badge.dart';
+
+/// Starts a custom topic-filtered exam via `POST /student/custom-exams/start`
+/// when explicitly chosen by the student, then opens [NationalExamAttemptScreen].
+///
+/// Handles locked paid content (`CustomExamLockedException`) via [showPurchasePrompt]
+/// and empty filter results (`CustomExamEmptyException`) without bypassing access rules.
+Future<void> startAndOpenCustomTopicExam(
+  BuildContext context, {
+  required TopicAlignmentService service,
+  required String subjectId,
+  required String subjectName,
+  String? topicId,
+  String? topicName,
+  int? gradeLevel,
+  int? year,
+}) async {
+  if (subjectId.trim().isEmpty ||
+      ((topicId == null || topicId.trim().isEmpty) && year == null)) {
+    AppSnackBar.showError(
+      context,
+      'Subject and topic details are required to start topic practice.',
+    );
+    return;
+  }
+
+  try {
+    final attempt = await service.startCustomTopicExam(
+      subjectId: subjectId,
+      topicId: topicId,
+      year: year,
+      gradeLevel: gradeLevel,
+    );
+    if (!context.mounted) return;
+
+    if (attempt.questions.isEmpty) {
+      AppSnackBar.showError(
+        context,
+        'No practice questions are available for this topic yet.',
+      );
+      return;
+    }
+
+    final displayTitle = (attempt.title != null && attempt.title!.isNotEmpty)
+        ? attempt.title!
+        : [
+            if (subjectName.isNotEmpty) subjectName,
+            if (topicName != null && topicName.isNotEmpty) topicName,
+          ].join(' · ');
+
+    await context.push(
+      '${RouteNames.nationalExamAttempt}'
+      '?examId=${Uri.encodeComponent(attempt.examId)}'
+      '&title=${Uri.encodeComponent(displayTitle.isNotEmpty ? displayTitle : 'Topic Practice')}'
+      '&custom=true'
+      '&subjectId=${Uri.encodeComponent(subjectId)}'
+      '&subjectName=${Uri.encodeComponent(subjectName)}'
+      '${gradeLevel != null ? '&gradeLevel=$gradeLevel' : ''}',
+      extra: {
+        'attempt': attempt,
+        'isCustomExam': true,
+        'subjectId': subjectId,
+        'subjectName': subjectName,
+        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+      },
+    );
+  } on CustomExamLockedException catch (e) {
+    if (!context.mounted) return;
+    await showPurchasePrompt(
+      context,
+      contentTitle: (topicName != null && topicName.isNotEmpty)
+          ? '$subjectName • $topicName'
+          : subjectName,
+      access: const ContentAccess(state: ContentAccessState.locked),
+    );
+    if (context.mounted && e.message.isNotEmpty) {
+      AppSnackBar.showError(context, e.message);
+    }
+  } on CustomExamEmptyException catch (e) {
+    if (!context.mounted) return;
+    AppSnackBar.showError(context, e.message);
+  } catch (e) {
+    if (!context.mounted) return;
+    AppSnackBar.showError(
+      context,
+      e.toString().replaceFirst('Exception: ', ''),
+    );
+  }
+}
+
+/// Interactive button card to explicitly start a topic-aligned practice exam via
+/// `POST /student/custom-exams/start` from a Short Note or Topic-filtered Notes view.
+class CustomTopicExamPracticeCard extends StatefulWidget {
+  final TopicAlignmentService service;
+  final String subjectId;
+  final String subjectName;
+  final String topicId;
+  final String topicName;
+  final int? gradeLevel;
+  final int? year;
+
+  const CustomTopicExamPracticeCard({
+    super.key,
+    required this.service,
+    required this.subjectId,
+    required this.subjectName,
+    required this.topicId,
+    this.topicName = '',
+    this.gradeLevel,
+    this.year,
+  });
+
+  @override
+  State<CustomTopicExamPracticeCard> createState() =>
+      _CustomTopicExamPracticeCardState();
+}
+
+class _CustomTopicExamPracticeCardState
+    extends State<CustomTopicExamPracticeCard> {
+  bool _starting = false;
+
+  Future<void> _onStartPressed() async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      await startAndOpenCustomTopicExam(
+        context,
+        service: widget.service,
+        subjectId: widget.subjectId,
+        subjectName: widget.subjectName,
+        topicId: widget.topicId,
+        topicName: widget.topicName,
+        gradeLevel: widget.gradeLevel,
+        year: widget.year,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _starting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.subjectId.trim().isEmpty || widget.topicId.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final metaParts = <String>[
+      if (widget.subjectName.isNotEmpty) widget.subjectName,
+      if (widget.topicName.isNotEmpty) widget.topicName,
+      if (widget.gradeLevel != null) 'Grade ${widget.gradeLevel}',
+      if (widget.year != null) '${widget.year}',
+    ];
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFED7AA)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFEDE4),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.play_lesson_rounded,
+              size: 19,
+              color: AppColors.orange500,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Practice Topic Questions',
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.headlineDark,
+                  ),
+                ),
+                if (metaParts.isNotEmpty)
+                  Text(
+                    metaParts.join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton(
+            onPressed: _starting ? null : _onStartPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.orange500,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+            child: _starting
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'Start Exam',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Navigates to a recommended Short Note (direct chapter lesson when [note.chapterId]
 /// is present, otherwise the subject note list filtered by [note.topicId]).
@@ -517,7 +759,9 @@ class _ExamQuestionRelatedNotesCardState
   @override
   void didUpdateWidget(covariant ExamQuestionRelatedNotesCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.topicId != widget.topicId) {
+    if (oldWidget.topicId != widget.topicId ||
+        oldWidget.subjectId != widget.subjectId ||
+        oldWidget.gradeLevel != widget.gradeLevel) {
       _loadIfNeeded();
     }
   }
@@ -542,8 +786,11 @@ class _ExamQuestionRelatedNotesCardState
     });
 
     try {
-      final res = await widget.service.getShortNotesRecommendationsByTopic(
-        topicId,
+      final res = await widget.service.getRelatedShortNotesForExam(
+        topicId: topicId,
+        subjectId: widget.subjectId,
+        subjectName: widget.subjectName,
+        gradeLevel: widget.gradeLevel,
       );
       if (!mounted || reqId != _requestId) return;
       setState(() {
@@ -563,19 +810,18 @@ class _ExamQuestionRelatedNotesCardState
   @override
   Widget build(BuildContext context) {
     final topicId = widget.topicId?.trim() ?? '';
-    if (topicId.isEmpty) return const SizedBox.shrink();
-
-    final notes = _loadedTopicId == topicId
-        ? (_response?.notes ?? const <RecommendedShortNoteItem>[])
-        : const <RecommendedShortNoteItem>[];
     final effectiveTopicName =
         (widget.topicName != null && widget.topicName!.trim().isNotEmpty)
         ? widget.topicName!.trim()
         : (_response?.topic?.name ?? '');
 
-    if (!_loading && notes.isEmpty && effectiveTopicName.isEmpty) {
+    if (topicId.isEmpty && effectiveTopicName.isEmpty) {
       return const SizedBox.shrink();
     }
+
+    final notes = (topicId.isNotEmpty && _loadedTopicId == topicId)
+        ? (_response?.notes ?? const <RecommendedShortNoteItem>[])
+        : const <RecommendedShortNoteItem>[];
 
     return Container(
       width: double.infinity,
@@ -642,6 +888,16 @@ class _ExamQuestionRelatedNotesCardState
                 ),
               ),
             ],
+          ] else if (!_loading) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'No related short notes found for this topic yet.',
+              style: TextStyle(
+                fontFamily: AppTypography.fontFamilyOpenSans,
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ],
         ],
       ),
@@ -708,21 +964,28 @@ class _RecommendedShortNoteTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            const Text(
-              'Study',
-              style: TextStyle(
-                fontFamily: AppTypography.fontFamilyOpenSans,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
+            if (note.access.requiresPurchase || note.access.isPreview)
+              ContentAccessBadge(
+                access: shortNoteAccess(note.access),
+                compact: true,
+              )
+            else ...[
+              const Text(
+                'Study',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyOpenSans,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.orange900,
+                ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 11,
                 color: AppColors.orange900,
               ),
-            ),
-            const SizedBox(width: 2),
-            const Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 11,
-              color: AppColors.orange900,
-            ),
+            ],
           ],
         ),
       ),
@@ -731,8 +994,8 @@ class _RecommendedShortNoteTile extends StatelessWidget {
 }
 
 /// Opens a bottom sheet showing Short Notes aligned with [topicId] via
-/// `GET /short-notes/recommendations?topicId=...`. Used from Exam Results
-/// and Question Review cards.
+/// `GET /short-notes/recommendations?topicId=...` and Short Notes fallback
+/// endpoints. Used from Exam Results and Question Review cards.
 Future<void> showRelatedShortNotesSheet(
   BuildContext context, {
   required String topicId,
@@ -750,7 +1013,12 @@ Future<void> showRelatedShortNotesSheet(
     ),
     builder: (sheetCtx) {
       return FutureBuilder<ShortNotesRecommendationsResponse>(
-        future: service.getShortNotesRecommendationsByTopic(topicId),
+        future: service.getRelatedShortNotesForExam(
+          topicId: topicId,
+          subjectId: subjectId,
+          subjectName: subjectName,
+          gradeLevel: gradeLevel,
+        ),
         builder: (ctx, snapshot) {
           final notes = snapshot.data?.notes ?? const [];
           final resolvedTopicName =

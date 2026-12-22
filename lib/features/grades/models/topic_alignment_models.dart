@@ -456,3 +456,29 @@ class ShortNotesRecommendationsResponse {
     return ShortNotesRecommendationsResponse(topic: topic, notes: notes);
   }
 }
+
+/// Typed exception thrown when `POST /student/custom-exams/start` fails with 403
+/// because all matching questions belong to locked PAID exams.
+class CustomExamLockedException implements Exception {
+  final String message;
+  final int lockedExamsCount;
+
+  const CustomExamLockedException({
+    required this.message,
+    this.lockedExamsCount = 0,
+  });
+
+  @override
+  String toString() => message;
+}
+
+/// Typed exception thrown when `POST /student/custom-exams/start` finds no
+/// questions matching the given topic/subject/grade/year filters (HTTP 404).
+class CustomExamEmptyException implements Exception {
+  final String message;
+
+  const CustomExamEmptyException(this.message);
+
+  @override
+  String toString() => message;
+}

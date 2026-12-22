@@ -107,10 +107,15 @@ class ApiEndpoints {
   static String downloadChapterPdf(String chapterId) =>
       '/short-notes/chapters/$chapterId/download';
 
-  // ── Topic Discovery, Recommendations, School Licensing & Media Uploads ────
+  // ── Topic Discovery, Recommendations, Custom Exams & Media Uploads ──────────
   static String studentSubjectTopics(String subjectId) =>
       '/student/subjects/$subjectId/topics';
   static const String studentQuestions = '/student/questions';
+  static const String customExamStart = '/student/custom-exams/start';
+  static String customExamSubmit(String attemptId) =>
+      '/student/custom-exams/$attemptId/submit';
+  static String customExamDetail(String attemptId) =>
+      '/student/custom-exams/$attemptId';
   static const String examRecommendations = '/national-exams/recommendations';
   static const String shortNotesRecommendations =
       '/short-notes/recommendations';

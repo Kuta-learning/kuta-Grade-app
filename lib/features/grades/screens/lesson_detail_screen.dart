@@ -19,6 +19,7 @@ import '../widgets/lesson_step_card.dart';
 import '../widgets/markdown_content_view.dart';
 import '../widgets/notes_loading_skeleton.dart';
 import '../widgets/content_access_badge.dart';
+import '../widgets/topic_alignment_widgets.dart';
 
 /// Lesson Detail screen — displays interactive lesson content (objectives, body text,
 /// visual diagrams, steps, resources, and reading progress) for a selected chapter.
@@ -32,6 +33,7 @@ class LessonDetailScreen extends StatefulWidget {
   final String topicId;
   final String topicName;
   final int? year;
+  final TopicAlignmentService? alignmentService;
 
   const LessonDetailScreen({
     super.key,
@@ -44,6 +46,7 @@ class LessonDetailScreen extends StatefulWidget {
     this.topicId = '',
     this.topicName = '',
     this.year,
+    this.alignmentService,
   });
 
   @override
@@ -52,15 +55,16 @@ class LessonDetailScreen extends StatefulWidget {
 
 class _LessonDetailScreenState extends State<LessonDetailScreen> {
   LessonDetail? _lesson;
-  final TopicAlignmentService _alignmentService = TopicAlignmentService();
+  late final TopicAlignmentService _alignmentService;
   ExamRecommendationsResponse? _examRecommendations;
-  String? _loadedRecommendationsTopicId;
+  String? _loadedRecommendationsKey;
   bool _isLoadingRecommendations = false;
   int _recommendationRequestId = 0;
 
   @override
   void initState() {
     super.initState();
+    _alignmentService = widget.alignmentService ?? TopicAlignmentService();
     try {
       final bloc = context.read<NotesBloc>();
       final cached = bloc.getCachedLesson(widget.chapterId);
@@ -72,7 +76,12 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
       } else {
         _lesson = null;
         if (widget.topicId.isNotEmpty) {
-          _fetchExamRecommendations(widget.topicId);
+          _fetchExamRecommendations(
+            topicId: widget.topicId,
+            subjectId: widget.subjectId,
+            gradeLevel: _parseGradeLevel(widget.gradeLevel),
+            year: widget.year,
+          );
         }
       }
       // Always forceRefresh to fetch fresh backend content, diagrams, resources
@@ -80,9 +89,28 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     } catch (_) {
       // BlocProvider unavailable — error shown via NotesError state
       if (widget.topicId.isNotEmpty) {
-        _fetchExamRecommendations(widget.topicId);
+        _fetchExamRecommendations(
+          topicId: widget.topicId,
+          subjectId: widget.subjectId,
+          gradeLevel: _parseGradeLevel(widget.gradeLevel),
+          year: widget.year,
+        );
       }
     }
+  }
+
+  String _resolveSubjectId(LessonDetail? lesson) {
+    if (lesson?.subjectId != null && lesson!.subjectId!.isNotEmpty) {
+      return lesson.subjectId!;
+    }
+    return widget.subjectId;
+  }
+
+  String _resolveSubjectName(LessonDetail? lesson) {
+    if (lesson != null && lesson.subject.isNotEmpty) {
+      return lesson.subject;
+    }
+    return widget.subject;
   }
 
   String? _resolveTopicId(LessonDetail? lesson) {
@@ -119,34 +147,56 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     return match != null ? int.tryParse(match.group(0)!) : null;
   }
 
+  String _recKey(String topicId, String subjectId, int? gradeLevel, int? year) =>
+      '$topicId|$subjectId|${gradeLevel ?? ''}|${year ?? ''}';
+
   void _maybeLoadExamRecommendations(LessonDetail lesson) {
     if (lesson.access.requiresPurchase || lesson.access.isPreview) return;
     final topicId = _resolveTopicId(lesson);
     if (topicId == null || topicId.isEmpty) return;
-    if (_loadedRecommendationsTopicId == topicId &&
-        _examRecommendations != null) {
+    final subjectId = _resolveSubjectId(lesson);
+    final gradeLevel =
+        _parseGradeLevel(lesson.gradeLevel) ??
+        _parseGradeLevel(widget.gradeLevel);
+    final year = lesson.year ?? widget.year;
+    final key = _recKey(topicId, subjectId, gradeLevel, year);
+    if (_loadedRecommendationsKey == key && _examRecommendations != null) {
       return;
     }
-    _fetchExamRecommendations(topicId);
+    _fetchExamRecommendations(
+      topicId: topicId,
+      subjectId: subjectId,
+      gradeLevel: gradeLevel,
+      year: year,
+    );
   }
 
-  Future<void> _fetchExamRecommendations(String topicId) async {
+  Future<void> _fetchExamRecommendations({
+    required String topicId,
+    String subjectId = '',
+    int? gradeLevel,
+    int? year,
+  }) async {
+    final key = _recKey(topicId, subjectId, gradeLevel, year);
     final reqId = ++_recommendationRequestId;
     setState(() {
       _isLoadingRecommendations = true;
-      if (_loadedRecommendationsTopicId != topicId) {
+      if (_loadedRecommendationsKey != key) {
         _examRecommendations = null;
       }
     });
 
     try {
-      final res = await _alignmentService.getExamRecommendationsByTopic(
-        topicId,
+      final res = await _alignmentService.getRelatedExamsForNote(
+        topicId: topicId,
+        subjectId: subjectId,
+        gradeLevel: gradeLevel,
+        year: year,
       );
       if (!mounted || reqId != _recommendationRequestId) return;
       setState(() {
         _examRecommendations = res;
-        _loadedRecommendationsTopicId = topicId;
+        _loadedRecommendationsKey = key;
         _isLoadingRecommendations = false;
       });
     } catch (_) {
@@ -157,7 +207,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     }
   }
 
-  void _openRecommendedExam(RecommendedExamItem exam) {
+  void _openRecommendedExam(RecommendedExamItem exam, LessonDetail lesson) {
     if (exam.id.isEmpty) return;
     if (exam.access.requiresPurchase) {
       showPurchasePrompt(
@@ -168,11 +218,27 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
       return;
     }
     final isPreview = exam.access.isPreview;
+    final subjectId =
+        (exam.subjectId != null && exam.subjectId!.isNotEmpty)
+        ? exam.subjectId!
+        : _resolveSubjectId(lesson);
+    final subjectName =
+        (exam.subjectName != null && exam.subjectName!.isNotEmpty)
+        ? exam.subjectName!
+        : _resolveSubjectName(lesson);
+    final gradeLevel =
+        exam.gradeLevel ??
+        _parseGradeLevel(lesson.gradeLevel) ??
+        _parseGradeLevel(widget.gradeLevel);
+
     context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(exam.id)}'
       '&title=${Uri.encodeComponent(exam.title)}'
-      '&preview=$isPreview',
+      '&preview=$isPreview'
+      '${subjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(subjectId)}' : ''}'
+      '${subjectName.isNotEmpty ? '&subjectName=${Uri.encodeComponent(subjectName)}' : ''}'
+      '${gradeLevel != null ? '&gradeLevel=$gradeLevel' : ''}',
     );
   }
 
@@ -542,27 +608,91 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
 
   Widget _buildRelatedExamsSection(LessonDetail lesson) {
     final topicId = _resolveTopicId(lesson);
+    final topicName = _resolveTopicName(lesson);
+    final subjectId = _resolveSubjectId(lesson);
+    final subjectName = _resolveSubjectName(lesson);
+    final gradeNum =
+        _parseGradeLevel(lesson.gradeLevel) ??
+        _parseGradeLevel(widget.gradeLevel);
+    final year = lesson.year ?? widget.year;
+
     if (topicId == null || topicId.isEmpty) {
-      return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Related Exams',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyPoppins,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppColors.headlineDark,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.borderVariant.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'No curriculum topic is linked to this note yet.',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (subjectId.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () => _openTopicFilteredExams(lesson),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.orange500,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Text(
+                      'Explore Exams',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+      );
     }
 
-    final topicName = _resolveTopicName(lesson);
-    final subjectId =
-        (lesson.subjectId != null && lesson.subjectId!.isNotEmpty)
-        ? lesson.subjectId!
-        : widget.subjectId;
-    final rec = _loadedRecommendationsTopicId == topicId
+    final expectedKey = _recKey(topicId, subjectId, gradeNum, year);
+    final rec = _loadedRecommendationsKey == expectedKey
         ? _examRecommendations
         : null;
     final exams = rec?.exams ?? const <RecommendedExamItem>[];
     final questions = rec?.sampleQuestions ?? const <FilteredExamQuestionItem>[];
-
-    if (!_isLoadingRecommendations &&
-        exams.isEmpty &&
-        questions.isEmpty &&
-        subjectId.isEmpty) {
-      return const SizedBox.shrink();
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -606,6 +736,16 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
           ],
         ),
         const SizedBox(height: 10),
+        if (subjectId.isNotEmpty)
+          CustomTopicExamPracticeCard(
+            service: _alignmentService,
+            subjectId: subjectId,
+            subjectName: subjectName,
+            topicId: topicId,
+            topicName: topicName,
+            gradeLevel: gradeNum,
+            year: year,
+          ),
         if (_isLoadingRecommendations && rec == null)
           Container(
             width: double.infinity,
@@ -642,7 +782,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
               ),
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
-                onTap: () => _openRecommendedExam(exam),
+                onTap: () => _openRecommendedExam(exam, lesson),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -732,37 +872,48 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        [
-                          if (q.examTitle != null && q.examTitle!.isNotEmpty)
-                            q.examTitle!
-                          else
-                            'Sample Question',
-                          if (q.year != null) '${q.year}',
-                        ].join(' • '),
-                        style: const TextStyle(
-                          fontFamily: AppTypography.fontFamilyOpenSans,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.orange900,
+                      Expanded(
+                        child: Text(
+                          [
+                            if (q.examTitle != null && q.examTitle!.isNotEmpty)
+                              q.examTitle!
+                            else
+                              'Sample Question',
+                            if (q.year != null) '${q.year}',
+                          ].join(' • '),
+                          style: const TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.orange900,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (q.examId != null && q.examId!.isNotEmpty)
+                      if (q.access.requiresPurchase)
+                        ContentAccessBadge(access: q.access, compact: true)
+                      else if (q.examId != null && q.examId!.isNotEmpty)
                         InkWell(
                           onTap: () {
-                            if (q.access.requiresPurchase) {
-                              showPurchasePrompt(
-                                context,
-                                contentTitle: q.examTitle ?? 'National Exam',
-                                access: q.access,
-                              );
-                              return;
-                            }
+                            final qSubjectId =
+                                (q.subjectId != null && q.subjectId!.isNotEmpty)
+                                ? q.subjectId!
+                                : subjectId;
+                            final qSubjectName =
+                                (q.subjectName != null &&
+                                    q.subjectName!.isNotEmpty)
+                                ? q.subjectName!
+                                : subjectName;
+                            final qGrade = q.gradeLevel ?? gradeNum;
                             context.push(
                               '${RouteNames.nationalExamAttempt}'
                               '?examId=${Uri.encodeComponent(q.examId!)}'
                               '&title=${Uri.encodeComponent(q.examTitle ?? 'National Exam')}'
-                              '&preview=${q.access.isPreview}',
+                              '&preview=${q.access.isPreview}'
+                              '${qSubjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(qSubjectId)}' : ''}'
+                              '${qSubjectName.isNotEmpty ? '&subjectName=${Uri.encodeComponent(qSubjectName)}' : ''}'
+                              '${qGrade != null ? '&gradeLevel=$qGrade' : ''}',
                             );
                           },
                           child: const Text(
@@ -778,22 +929,39 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    q.text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: AppTypography.fontFamilyOpenSans,
-                      fontSize: 12.5,
-                      height: 1.45,
-                      color: AppColors.textPrimary,
+                  if (q.access.requiresPurchase)
+                    InkWell(
+                      onTap: () => showPurchasePrompt(
+                        context,
+                        contentTitle: q.examTitle ?? 'National Exam',
+                        access: q.access,
+                      ),
+                      child: const Text(
+                        'This practice question belongs to a locked exam. Unlock to view and practice.',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      q.text,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
           ],
-          if (exams.isEmpty && questions.isEmpty && subjectId.isNotEmpty)
+          if (exams.isEmpty && questions.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
@@ -808,7 +976,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Browse exams and questions filtered by this topic.',
+                      'No related national exams found for this topic yet.',
                       style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
@@ -816,30 +984,32 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () => _openTopicFilteredExams(lesson),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.orange500,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
+                  if (subjectId.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () => _openTopicFilteredExams(lesson),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.orange500,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
+                      child: const Text(
+                        'Explore Exams',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                    child: const Text(
-                      'Explore Exams',
-                      style: TextStyle(
-                        fontFamily: AppTypography.fontFamilyOpenSans,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),

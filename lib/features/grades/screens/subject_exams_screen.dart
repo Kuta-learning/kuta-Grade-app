@@ -426,11 +426,15 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return;
     }
 
+    final gradeParam = paper.gradeLevel ?? _selectedGradeLevel;
     await context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(paper.id)}'
       '&title=${Uri.encodeComponent(paper.displayTitle)}'
-      '&preview=$preview',
+      '&preview=$preview'
+      '${widget.subjectId != null && widget.subjectId!.isNotEmpty ? '&subjectId=${Uri.encodeComponent(widget.subjectId!)}' : ''}'
+      '&subjectName=${Uri.encodeComponent(widget.subjectTitle)}'
+      '${gradeParam != null ? '&gradeLevel=$gradeParam' : ''}',
     );
     if (mounted) {
       _fetchPapers();
@@ -472,11 +476,15 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return;
     }
 
+    final gradeParam = paper.gradeLevel ?? _selectedGradeLevel;
     await context.push(
       '${RouteNames.nationalExamResult}'
       '?attemptId=${Uri.encodeComponent(attemptId)}'
       '&title=${Uri.encodeComponent(paper.displayTitle)}'
-      '&examId=${Uri.encodeComponent(paper.id)}',
+      '&examId=${Uri.encodeComponent(paper.id)}'
+      '${widget.subjectId != null && widget.subjectId!.isNotEmpty ? '&subjectId=${Uri.encodeComponent(widget.subjectId!)}' : ''}'
+      '&subjectName=${Uri.encodeComponent(widget.subjectTitle)}'
+      '${gradeParam != null ? '&gradeLevel=$gradeParam' : ''}',
     );
     if (mounted) {
       _fetchPapers();
@@ -954,11 +962,18 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                       );
                       return;
                     }
+                    final qSubjectId = question.subjectId ?? widget.subjectId;
+                    final qSubjectName =
+                        question.subjectName ?? widget.subjectTitle;
+                    final qGrade = question.gradeLevel ?? _selectedGradeLevel;
                     context.push(
                       '${RouteNames.nationalExamAttempt}'
                       '?examId=${Uri.encodeComponent(question.examId!)}'
                       '&title=${Uri.encodeComponent(question.examTitle ?? 'National Exam')}'
-                      '&preview=${question.access.isPreview}',
+                      '&preview=${question.access.isPreview}'
+                      '${qSubjectId != null && qSubjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(qSubjectId)}' : ''}'
+                      '&subjectName=${Uri.encodeComponent(qSubjectName)}'
+                      '${qGrade != null ? '&gradeLevel=$qGrade' : ''}',
                     );
                   },
                   borderRadius: BorderRadius.circular(18),

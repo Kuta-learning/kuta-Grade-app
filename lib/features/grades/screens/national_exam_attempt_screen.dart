@@ -32,14 +32,26 @@ class NationalExamAttemptScreen extends StatefulWidget {
   final String examId;
   final String title;
   final bool preview;
+  final ExamAttempt? initialAttempt;
+  final bool isCustomExam;
+  final String? subjectId;
+  final String? subjectName;
+  final int? gradeLevel;
   final NationalExamService? service;
+  final TopicAlignmentService? alignmentService;
 
   const NationalExamAttemptScreen({
     super.key,
     required this.examId,
     required this.title,
     this.preview = false,
+    this.initialAttempt,
+    this.isCustomExam = false,
+    this.subjectId,
+    this.subjectName,
+    this.gradeLevel,
     this.service,
+    this.alignmentService,
   });
 
   @override
@@ -49,7 +61,7 @@ class NationalExamAttemptScreen extends StatefulWidget {
 
 class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   late final NationalExamService _service;
-  final TopicAlignmentService _alignmentService = TopicAlignmentService();
+  late final TopicAlignmentService _alignmentService;
   final Map<String, String> _selectedAnswers = {};
   final Set<String> _flaggedQuestionIds = {};
 
@@ -62,14 +74,19 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   bool _isSaving = false;
   bool _isSubmitting = false;
   bool _isPaused = false;
+  bool _wasPausedBeforeStudy = false;
   bool _paletteExpanded = false;
   String? _errorMessage;
   String? _saveError;
+
+  bool get _isCustomExam =>
+      widget.isCustomExam || (_attempt?.isCustomExam ?? false);
 
   @override
   void initState() {
     super.initState();
     _service = widget.service ?? NationalExamService();
+    _alignmentService = widget.alignmentService ?? TopicAlignmentService();
     _startOrResumeAttempt();
   }
 
@@ -90,7 +107,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     });
 
     try {
-      final attempt = await _service.startExamAttempt(widget.examId);
+      final attempt =
+          widget.initialAttempt ?? await _service.startExamAttempt(widget.examId);
       if (attempt.attemptId.isEmpty && !widget.preview) {
         throw Exception('The server did not return an exam attempt.');
       }
@@ -153,7 +171,10 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
         _isPaused = attempt.isPaused;
       });
       // If the attempt was previously paused on the server, resume it now so timer ticks
-      if (!widget.preview && attempt.isPaused && attempt.attemptId.isNotEmpty) {
+      if (!widget.preview &&
+          !_isCustomExam &&
+          attempt.isPaused &&
+          attempt.attemptId.isNotEmpty) {
         try {
           final res = await _service.resumeExamAttempt(attempt.attemptId);
           if (mounted && res.timeRemainingSeconds > 0) {
@@ -208,7 +229,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   }
 
   Future<void> _saveProgress() async {
-    if (widget.preview) return;
+    if (widget.preview || _isCustomExam) return;
     final attempt = _attempt;
     if (attempt == null ||
         attempt.attemptId.isEmpty ||
@@ -289,7 +310,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     await _saveProgress();
 
     final attemptId = _attempt?.attemptId;
-    if (attemptId != null && attemptId.isNotEmpty) {
+    if (!_isCustomExam && attemptId != null && attemptId.isNotEmpty) {
       try {
         final state = await _service.pauseExamAttempt(attemptId);
         if (mounted && state.timeRemainingSeconds > 0) {
@@ -403,7 +424,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
   Future<void> _resumeAttempt() async {
     final attemptId = _attempt?.attemptId;
-    if (attemptId != null && attemptId.isNotEmpty) {
+    if (!_isCustomExam && attemptId != null && attemptId.isNotEmpty) {
       try {
         final state = await _service.resumeExamAttempt(attemptId);
         if (mounted && state.timeRemainingSeconds > 0) {
@@ -611,31 +632,50 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
     await _saveProgress();
     try {
-      final result = await _service.submitExamAttempt(
-        attempt.attemptId,
-        answers: _answerSubmissions,
-        timeRemainingSeconds: _remainingSeconds,
-      );
-      try {
-        final storage = SharedPrefsStorage.instanceOrNull ??
-            await SharedPrefsStorage.getInstance();
-        await storage.setString(
-          StorageKeys.examLatestAttemptId(widget.examId),
-          attempt.attemptId,
-        );
-      } catch (_) {}
+      final result = _isCustomExam
+          ? await _alignmentService.submitCustomTopicExam(
+              attempt.attemptId,
+              answers: _answerSubmissions,
+              timeRemainingSeconds: _remainingSeconds,
+            )
+          : await _service.submitExamAttempt(
+              attempt.attemptId,
+              answers: _answerSubmissions,
+              timeRemainingSeconds: _remainingSeconds,
+            );
+      if (!_isCustomExam && widget.examId.isNotEmpty) {
+        try {
+          final storage = SharedPrefsStorage.instanceOrNull ??
+              await SharedPrefsStorage.getInstance();
+          await storage.setString(
+            StorageKeys.examLatestAttemptId(widget.examId),
+            attempt.attemptId,
+          );
+        } catch (_) {}
+      }
       await _service.invalidateDashboardCache();
       if (!mounted) return;
+      final resolvedSubjectId = attempt.subjectId ?? widget.subjectId;
+      final resolvedSubjectName = attempt.subjectName ?? widget.subjectName;
+      final resolvedGrade = attempt.gradeLevel ?? widget.gradeLevel;
       context.pushReplacement(
         '${RouteNames.nationalExamResult}'
         '?attemptId=${Uri.encodeComponent(attempt.attemptId)}'
         '&title=${Uri.encodeComponent(widget.title)}'
-        '&examId=${Uri.encodeComponent(widget.examId)}',
+        '&examId=${Uri.encodeComponent(widget.examId)}'
+        '&custom=$_isCustomExam'
+        '${resolvedSubjectId != null && resolvedSubjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(resolvedSubjectId)}' : ''}'
+        '${resolvedSubjectName != null && resolvedSubjectName.isNotEmpty ? '&subjectName=${Uri.encodeComponent(resolvedSubjectName)}' : ''}'
+        '${resolvedGrade != null ? '&gradeLevel=$resolvedGrade' : ''}',
         extra: {
           'review': result,
           'questions': attempt.questions,
           'answers': _selectedAnswers,
           'examId': widget.examId,
+          'isCustomExam': _isCustomExam,
+          if (resolvedSubjectId != null) 'subjectId': resolvedSubjectId,
+          if (resolvedSubjectName != null) 'subjectName': resolvedSubjectName,
+          if (resolvedGrade != null) 'gradeLevel': resolvedGrade,
         },
       );
     } catch (error) {
@@ -1019,12 +1059,15 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ExamQuestionRelatedNotesCard(
             topicId: question.topicId ?? attempt.topicId,
             topicName: question.topicName ?? attempt.topicName,
-            subjectId: question.subjectId ?? attempt.subjectId,
-            subjectName: question.subjectName ?? attempt.subjectName,
-            gradeLevel: question.gradeLevel ?? attempt.gradeLevel,
+            subjectId: question.subjectId ?? attempt.subjectId ?? widget.subjectId,
+            subjectName:
+                question.subjectName ?? attempt.subjectName ?? widget.subjectName,
+            gradeLevel:
+                question.gradeLevel ?? attempt.gradeLevel ?? widget.gradeLevel,
             service: _alignmentService,
             onBeforeNavigate: () async {
               // Preserve exact exam position and answers before opening Short Note
+              _wasPausedBeforeStudy = _isPaused;
               if (attempt.attemptId.isNotEmpty) {
                 await _saveQuestionPosition(
                   attempt.attemptId,
@@ -1038,7 +1081,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
             },
             onAfterReturn: () {
               if (mounted) {
-                setState(() => _isPaused = false);
+                setState(() => _isPaused = _wasPausedBeforeStudy);
               }
             },
           ),

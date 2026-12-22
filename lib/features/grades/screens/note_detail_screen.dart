@@ -794,6 +794,19 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                 ),
               ),
               const SizedBox(height: 4),
+              if (_selectedTopicId != null &&
+                  _selectedTopicId!.isNotEmpty &&
+                  widget.subjectId != null &&
+                  widget.subjectId!.isNotEmpty)
+                CustomTopicExamPracticeCard(
+                  service: _alignmentService,
+                  subjectId: widget.subjectId!,
+                  subjectName: widget.subjectTitle,
+                  topicId: _selectedTopicId!,
+                  topicName: _selectedTopicName ?? '',
+                  gradeLevel: _parseGradeNumber(_selectedGrade),
+                  year: _selectedYear,
+                ),
 
               // 4. Chapter Notes List (from Year/Topic filter or Bloc)
               if (_selectedYear != null)
