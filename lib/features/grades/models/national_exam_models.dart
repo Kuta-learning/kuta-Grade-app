@@ -298,6 +298,8 @@ class ExamAttempt {
   final int? totalQuestions;
   final int? lockedExamsCount;
   final int? passingScore;
+  final bool isPreview;
+  final int? questionLimit;
 
   const ExamAttempt({
     required this.attemptId,
@@ -318,6 +320,8 @@ class ExamAttempt {
     this.totalQuestions,
     this.lockedExamsCount,
     this.passingScore,
+    this.isPreview = false,
+    this.questionLimit,
   });
 
   bool get isPaused => status?.toUpperCase() == 'PAUSED';
@@ -391,9 +395,7 @@ class ExamAttempt {
           json['subjectName']?.toString() ??
           subjectObj?['name']?.toString() ??
           examObj?['subjectName']?.toString(),
-      year: _examInt(
-        json['year'] ?? examObj?['year'] ?? filtersObj?['year'],
-      ),
+      year: _examInt(json['year'] ?? examObj?['year'] ?? filtersObj?['year']),
       gradeLevel: _examInt(
         json['gradeLevel'] ??
             json['grade'] ??
@@ -408,10 +410,18 @@ class ExamAttempt {
       questions: questions,
       isCustomExam: isCustomExam || json['filters'] != null,
       title: json['title']?.toString() ?? examObj?['title']?.toString(),
-      durationMinutes: _examInt(json['durationMinutes']),
-      totalQuestions: _examInt(json['totalQuestions']) ?? questions.length,
+      durationMinutes:
+          _examInt(json['durationMinutes']) ??
+          _examInt(examObj?['durationMinutes']),
+      totalQuestions:
+          _examInt(json['totalQuestions']) ??
+          _examInt(examObj?['totalQuestions']) ??
+          questions.length,
       lockedExamsCount: _examInt(json['lockedExamsCount']),
-      passingScore: _examInt(json['passingScore']),
+      passingScore:
+          _examInt(json['passingScore']) ?? _examInt(examObj?['passingScore']),
+      isPreview: _examBool(json['isPreview']),
+      questionLimit: _examInt(json['questionLimit']),
     );
   }
 }

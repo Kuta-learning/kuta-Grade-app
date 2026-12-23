@@ -39,6 +39,41 @@ class NationalExamService {
 
   CacheManager get _cache => _customCacheManager ?? CacheManager.instance;
 
+  /// Unwraps attempt/result payloads without mistaking embedded child objects
+  /// (such as the `exam` details inside a start/retake response) for response
+  /// envelopes.
+  ///
+  /// The backend returns flat attempt payloads like:
+  /// `{ attemptId, status, timeRemainingSeconds, exam: {...}, questions: [...] }`
+  /// but older shapes wrap the payload in `{ data: ... }` or `{ attempt: ... }`.
+  static Map<String, dynamic>? _unwrapExamResource(
+    dynamic raw, {
+    required List<String> wrapperKeys,
+  }) {
+    final map = ApiResponse.asMap(raw);
+    if (map == null) return null;
+
+    final unwrapped = ApiResponse.asMap(map['data']) ?? map;
+
+    const resourceKeys = [
+      'attemptId',
+      'questions',
+      'timeRemainingSeconds',
+      'isPreview',
+      'questionLimit',
+      'score',
+      'accuracyPercentage',
+      'correctAnswers',
+    ];
+    if (resourceKeys.any(unwrapped.containsKey)) return unwrapped;
+
+    for (final key in wrapperKeys) {
+      final nested = ApiResponse.asMap(unwrapped[key]);
+      if (nested != null) return nested;
+    }
+    return unwrapped;
+  }
+
   /// Streams the cached dashboard and revalidates in the background using [CacheManager].
   Stream<CacheResponse<NationalExamDashboardModel>> watchDashboard({
     Duration ttl = defaultDashboardTtl,
@@ -53,7 +88,8 @@ class NationalExamService {
       networkFetch: getDashboard,
       fromJson: (raw) => NationalExamDashboardModel.fromJsonString(raw)!,
       toJson: (model) => model.toJsonString(),
-      guard: (expectedGradeLevel != null ||
+      guard:
+          (expectedGradeLevel != null ||
               (normalizedStream != null && normalizedStream.isNotEmpty))
           ? (dash) {
               if (expectedGradeLevel != null &&
@@ -141,10 +177,7 @@ class NationalExamService {
     try {
       final response = await _apiClient.client.get(
         ApiEndpoints.nationalExamsBySubject(subjectId),
-        queryParameters: {
-          'order': order,
-          'gradeLevel': ?gradeLevel,
-        },
+        queryParameters: {'order': order, 'gradeLevel': ?gradeLevel},
       );
 
       if (response.statusCode == 200) {
@@ -179,9 +212,9 @@ class NationalExamService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final map = ApiResponse.resourceMap(
+        final map = _unwrapExamResource(
           response.data,
-          keys: const ['attempt', 'exam', 'preview'],
+          wrapperKeys: const ['attempt', 'preview', 'exam'],
         );
         if (map != null) return ExamAttempt.fromJson(map);
       }
@@ -236,9 +269,9 @@ class NationalExamService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final map = ApiResponse.resourceMap(
+        final map = _unwrapExamResource(
           response.data,
-          keys: const ['result', 'attempt', 'review'],
+          wrapperKeys: const ['result', 'attempt', 'review'],
         );
         if (map != null) {
           await invalidateDashboardCache();
@@ -263,9 +296,9 @@ class NationalExamService {
       );
 
       if (response.statusCode == 200) {
-        final map = ApiResponse.resourceMap(
+        final map = _unwrapExamResource(
           response.data,
-          keys: const ['result', 'attempt', 'review'],
+          wrapperKeys: const ['result', 'attempt', 'review'],
         );
         if (map != null) return ExamResultReview.fromJson(map);
       }
@@ -293,15 +326,17 @@ class NationalExamService {
             ? {
                 'timeRemainingSeconds': ?timeRemainingSeconds,
                 if (answers != null)
-                  'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
+                  'answers': answers
+                      .map((a) => a.toSaveProgressJson())
+                      .toList(),
               }
             : null,
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final map = ApiResponse.resourceMap(
+        final map = _unwrapExamResource(
           response.data,
-          keys: const ['attempt', 'exam'],
+          wrapperKeys: const ['attempt', 'exam'],
         );
         if (map != null) {
           await invalidateDashboardCache();
@@ -326,9 +361,9 @@ class NationalExamService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final map = ApiResponse.resourceMap(
+        final map = _unwrapExamResource(
           response.data,
-          keys: const ['attempt', 'exam'],
+          wrapperKeys: const ['attempt', 'exam'],
         );
         if (map != null) {
           await invalidateDashboardCache();
@@ -353,9 +388,9 @@ class NationalExamService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final map = ApiResponse.resourceMap(
+        final map = _unwrapExamResource(
           response.data,
-          keys: const ['attempt', 'exam'],
+          wrapperKeys: const ['attempt', 'preview', 'exam'],
         );
         if (map != null) {
           await invalidateDashboardCache();

@@ -68,7 +68,10 @@ class _FakeAuthService implements AuthService {
   @override
   Future<UserModel?> getCurrentUser() async => user;
   @override
-  Future<UserModel> login({required String email, required String password}) async => user;
+  Future<UserModel> login({
+    required String email,
+    required String password,
+  }) async => user;
   @override
   Future<UserModel> register(RegisterRequest request) async => user;
   @override
@@ -81,7 +84,10 @@ class _FakeAuthService implements AuthService {
   @override
   Future<void> requestPasswordReset(String email) async {}
   @override
-  Future<String> verifyOtp({required String email, required String otp}) async => '';
+  Future<String> verifyOtp({
+    required String email,
+    required String otp,
+  }) async => '';
   @override
   Future<void> resetPassword({
     required String email,
@@ -100,16 +106,15 @@ class _FakeNotesService implements NotesService {
     String subjectId, {
     int? gradeLevel,
     String? topicId,
-  }) async =>
-      const SubjectNotesDetail(
-        subjectId: '',
-        subjectTitle: '',
-        gradeLevel: '',
-        totalChapters: 0,
-        totalFileSize: '',
-        downloadAllUrl: '',
-        chapters: [],
-      );
+  }) async => const SubjectNotesDetail(
+    subjectId: '',
+    subjectTitle: '',
+    gradeLevel: '',
+    totalChapters: 0,
+    totalFileSize: '',
+    downloadAllUrl: '',
+    chapters: [],
+  );
   @override
   Future<LessonDetail> getChapterNoteDetail(String chapterId) async =>
       LessonDetail.fromJson({'chapterId': chapterId, 'title': 'Note'});
@@ -134,8 +139,7 @@ class _FakeBookmarkService extends BookmarkService {
     String? subjectId,
     int page = 1,
     int limit = 50,
-  }) async =>
-      items;
+  }) async => items;
 
   @override
   Future<void> deleteBookmark(String bookmarkId, {String? type}) async {
@@ -159,54 +163,62 @@ void main() {
   });
 
   group('NationalExamService cache guards & cross-screen invalidation', () {
-    test('invalidates cache when Grade 12 stream changes NATURAL -> SOCIAL', () async {
-      var networkHits = 0;
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
-      dio.httpClientAdapter = _StubAdapter((options) {
-        networkHits++;
-        final stream = networkHits == 1 ? 'NATURAL' : 'SOCIAL';
-        return _json({
-          'student': {
-            'name': 'Abel',
-            'gradeLevel': 12,
-            'stream': stream,
-            'isPremium': false,
-          },
-          'subjectsCount': 1,
-          'subjects': const [],
+    test(
+      'invalidates cache when Grade 12 stream changes NATURAL -> SOCIAL',
+      () async {
+        var networkHits = 0;
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        dio.httpClientAdapter = _StubAdapter((options) {
+          networkHits++;
+          final stream = networkHits == 1 ? 'NATURAL' : 'SOCIAL';
+          return _json({
+            'student': {
+              'name': 'Abel',
+              'gradeLevel': 12,
+              'stream': stream,
+              'isPremium': false,
+            },
+            'subjectsCount': 1,
+            'subjects': const [],
+          });
         });
-      });
 
-      final service = NationalExamService(apiClient: ApiClient(customDio: dio));
+        final service = NationalExamService(
+          apiClient: ApiClient(customDio: dio),
+        );
 
-      final first = await service
-          .watchDashboard(expectedGradeLevel: 12, expectedStream: 'NATURAL')
-          .first;
-      expect(first.data.student.stream, 'NATURAL');
-      expect(networkHits, 1);
+        final first = await service
+            .watchDashboard(expectedGradeLevel: 12, expectedStream: 'NATURAL')
+            .first;
+        expect(first.data.student.stream, 'NATURAL');
+        expect(networkHits, 1);
 
-      // Same stream hits cache (0 extra network calls).
-      final cached = await service
-          .watchDashboard(expectedGradeLevel: 12, expectedStream: 'NATURAL')
-          .first;
-      expect(cached.data.student.stream, 'NATURAL');
-      expect(networkHits, 1);
+        // Same stream hits cache (0 extra network calls).
+        final cached = await service
+            .watchDashboard(expectedGradeLevel: 12, expectedStream: 'NATURAL')
+            .first;
+        expect(cached.data.student.stream, 'NATURAL');
+        expect(networkHits, 1);
 
-      // Switching stream rejects stale NATURAL cache and refetches SOCIAL.
-      final switched = await service
-          .watchDashboard(expectedGradeLevel: 12, expectedStream: 'SOCIAL')
-          .first;
-      expect(switched.data.student.stream, 'SOCIAL');
-      expect(networkHits, 2);
-    });
+        // Switching stream rejects stale NATURAL cache and refetches SOCIAL.
+        final switched = await service
+            .watchDashboard(expectedGradeLevel: 12, expectedStream: 'SOCIAL')
+            .first;
+        expect(switched.data.student.stream, 'SOCIAL');
+        expect(networkHits, 2);
+      },
+    );
 
     test('pause, resume, submit, and retake bump examStateVersion', () async {
       final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
       dio.httpClientAdapter = _StubAdapter((options) {
-        if (options.path.contains('/pause') || options.path.contains('/resume')) {
+        if (options.path.contains('/pause') ||
+            options.path.contains('/resume')) {
           return _json({
             'attemptId': 'att-1',
-            'status': options.path.contains('/pause') ? 'PAUSED' : 'IN_PROGRESS',
+            'status': options.path.contains('/pause')
+                ? 'PAUSED'
+                : 'IN_PROGRESS',
             'timeRemainingSeconds': 1200,
           });
         }
@@ -244,225 +256,440 @@ void main() {
       await service.retakeExam('exam-1');
       expect(NationalExamService.examStateVersion.value, startVersion + 4);
     });
-  });
 
-  group('BookmarkService typed cache invalidation', () {
-    test('deleteBookmark invalidates typed EXAM_QUESTION cache and bumps version', () async {
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
-      dio.httpClientAdapter = _StubAdapter((options) {
-        if (options.method == 'DELETE') {
-          return _json({'deleted': true});
-        }
-        return _json({
-          'bookmarks': [
-            {
-              'id': 'bm-1',
-              'type': 'EXAM_QUESTION',
-              'itemId': 'exam-1',
-              'title': 'Physics 2024',
+    test(
+      'startExamAttempt parses flat response with nested exam and questions',
+      () async {
+        const examId = '4b11b2a2-b2f0-42e2-bf7c-dfc25dce31ac';
+        const attemptId = 'a1fcb093-a32a-40ac-8d9d-5b303885b823';
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        dio.httpClientAdapter = _StubAdapter((options) {
+          return _json({
+            'attemptId': attemptId,
+            'status': 'IN_PROGRESS',
+            'timeRemainingSeconds': 7117,
+            'isPreview': false,
+            'questionLimit': null,
+            'exam': {
+              'id': examId,
+              'title': 'English EUEE 2000',
+              'year': 2000,
+              'gradeLevel': 12,
+              'stream': 'COMMON',
+              'durationMinutes': 120,
+              'passingScore': 50,
+              'subject': {
+                'id': 'c31d10ad-020a-4d98-b7a5-ce4365cb25b2',
+                'name': 'English',
+                'color': '#EC4899',
+              },
+              'totalQuestions': 115,
             },
-          ],
-        });
-      });
-
-      final service = BookmarkService(apiClient: ApiClient(customDio: dio));
-      final startVersion = BookmarkService.bookmarkStateVersion.value;
-
-      // Populate typed cache.
-      await service.streamBookmarks(type: 'EXAM_QUESTION').last;
-      expect(dio.httpClientAdapter, isA<_StubAdapter>());
-
-      await service.deleteBookmark('bm-1', type: 'EXAM_QUESTION');
-      expect(BookmarkService.bookmarkStateVersion.value, startVersion + 1);
-
-      // Re-reading typed cache should fetch fresh from network (not stale hit).
-      final adapter = dio.httpClientAdapter as _StubAdapter;
-      final reqsBefore = adapter.requests.length;
-      await service.streamBookmarks(type: 'EXAM_QUESTION').last;
-      expect(adapter.requests.length, reqsBefore + 1);
-    });
-  });
-
-  group('TopicAlignmentService CacheManager & Custom Exam History API v2.2.0', () {
-    test('caches subject topics via CacheManager and parses custom exam history', () async {
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
-      final adapter = _StubAdapter((options) {
-        if (options.path.contains('/topics')) {
-          return _json({
-            'topics': [
-              {'id': 't-calc', 'name': 'Calculus'},
-            ],
-          });
-        }
-        if (options.path == ApiEndpoints.customExamHistory) {
-          return _json({
-            'totalCount': 1,
-            'attempts': [
+            'questions': [
               {
-                'id': 'cust-att-1',
-                'title': 'Mathematics · Calculus · 2024 · Grade 12',
-                'subjectId': 'sub-math',
-                'subject': {'id': 'sub-math', 'name': 'Mathematics', 'code': 'MATH'},
-                'topicId': 't-calc',
-                'topic': {'id': 't-calc', 'name': 'Calculus'},
-                'year': 2024,
-                'gradeLevel': 12,
-                'status': 'SUBMITTED',
-                'totalQuestions': 15,
-                'score': 12,
-                'maxScore': 15,
-                'correctAnswers': 12,
-                'incorrectAnswers': 3,
-                'accuracyPercentage': 80,
-                'passed': true,
-                'startedAt': '2026-12-14T08:15:00.000Z',
-                'submittedAt': '2026-12-14T08:30:00.000Z',
+                'id': 'q-1',
+                'examId': examId,
+                'type': 'SINGLE_CHOICE',
+                'text': '1. Choose the best answer.',
+                'order': 1,
+                'options': [
+                  {'id': 'o-1', 'text': 'Option A', 'order': 1},
+                  {'id': 'o-2', 'text': 'Option B', 'order': 2},
+                ],
+              },
+              {
+                'id': 'q-2',
+                'examId': examId,
+                'type': 'SINGLE_CHOICE',
+                'text': '2. Choose the best answer.',
+                'order': 2,
+                'options': [
+                  {'id': 'o-3', 'text': 'Option C', 'order': 1},
+                  {'id': 'o-4', 'text': 'Option D', 'order': 2},
+                ],
               },
             ],
           });
-        }
-        return _json({});
-      });
-      dio.httpClientAdapter = adapter;
+        });
 
-      final service = TopicAlignmentService(
-        apiClient: ApiClient(customDio: dio),
-        notesService: _FakeNotesService(),
-      );
+        final service = NationalExamService(
+          apiClient: ApiClient(customDio: dio),
+        );
+        final attempt = await service.startExamAttempt(examId);
 
-      final topics1 = await service.getSubjectTopics('sub-math', gradeLevel: 12);
-      final topics2 = await service.getSubjectTopics('sub-math', gradeLevel: 12);
-      expect(topics1.single.name, 'Calculus');
-      expect(topics2.single.name, 'Calculus');
-      expect(
-        adapter.requests.where((r) => r.path.contains('/topics')).length,
-        1,
-      );
+        expect(attempt.attemptId, attemptId);
+        expect(attempt.examId, examId);
+        expect(attempt.status, 'IN_PROGRESS');
+        expect(attempt.timeRemainingSeconds, 7117);
+        expect(attempt.questions, hasLength(2));
+        expect(attempt.questions.first.id, 'q-1');
+        expect(attempt.questions.first.options, hasLength(2));
+        expect(attempt.totalQuestions, 115);
+        expect(attempt.durationMinutes, 120);
+        expect(attempt.passingScore, 50);
+        expect(attempt.subjectId, 'c31d10ad-020a-4d98-b7a5-ce4365cb25b2');
+        expect(attempt.subjectName, 'English');
+        expect(attempt.isPreview, isFalse);
+        expect(attempt.questionLimit, isNull);
+      },
+    );
 
-      final history = await service.getCustomExamHistory(
-        subjectId: 'sub-math',
-        status: 'SUBMITTED',
-      );
-      expect(history.totalCount, 1);
-      expect(history.attempts.single.id, 'cust-att-1');
-      expect(history.attempts.single.status, ExamUserStatus.submitted);
-      expect(history.attempts.single.accuracyPercentage, 80);
-      expect(history.attempts.single.passed, isTrue);
-    });
+    test(
+      'startExamAttempt keeps legacy envelope and preview metadata support',
+      () async {
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        dio.httpClientAdapter = _StubAdapter((options) {
+          return _json({
+            'data': {
+              'attemptId': 'preview-attempt-1',
+              'status': 'IN_PROGRESS',
+              'timeRemainingSeconds': 0,
+              'isPreview': true,
+              'questionLimit': 5,
+              'exam': {
+                'id': 'exam-preview',
+                'title': 'Chemistry Preview',
+                'totalQuestions': 80,
+              },
+              'questions': [
+                {
+                  'id': 'pq-1',
+                  'text': 'Preview question',
+                  'order': 1,
+                  'options': [
+                    {'id': 'po-1', 'text': 'A'},
+                  ],
+                },
+              ],
+            },
+          });
+        });
+
+        final service = NationalExamService(
+          apiClient: ApiClient(customDio: dio),
+        );
+        final attempt = await service.startExamAttempt('exam-preview');
+
+        expect(attempt.attemptId, 'preview-attempt-1');
+        expect(attempt.isPreview, isTrue);
+        expect(attempt.questionLimit, 5);
+        expect(attempt.questions, hasLength(1));
+        expect(attempt.totalQuestions, 80);
+      },
+    );
+
+    test(
+      'pause, resume, and retake ignore embedded exam objects when unwrapping',
+      () async {
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        dio.httpClientAdapter = _StubAdapter((options) {
+          if (options.path.contains('/pause')) {
+            return _json({
+              'attemptId': 'att-1',
+              'status': 'PAUSED',
+              'timeRemainingSeconds': 1200,
+              'exam': {'id': 'exam-1', 'title': 'English EUEE 2000'},
+              'questions': const [],
+            });
+          }
+          if (options.path.contains('/resume')) {
+            return _json({
+              'attemptId': 'att-1',
+              'status': 'IN_PROGRESS',
+              'timeRemainingSeconds': 1190,
+              'exam': {'id': 'exam-1', 'title': 'English EUEE 2000'},
+              'questions': const [],
+            });
+          }
+          if (options.path.contains('/retake')) {
+            return _json({
+              'attemptId': 'att-2',
+              'examId': 'exam-1',
+              'timeRemainingSeconds': 3600,
+              'status': 'IN_PROGRESS',
+              'exam': {
+                'id': 'exam-1',
+                'title': 'English EUEE 2000',
+                'totalQuestions': 115,
+              },
+              'questions': [
+                {
+                  'id': 'rq-1',
+                  'text': 'Retake question',
+                  'order': 1,
+                  'options': [
+                    {'id': 'ro-1', 'text': 'A'},
+                  ],
+                },
+              ],
+            });
+          }
+          return _json({});
+        });
+
+        final service = NationalExamService(
+          apiClient: ApiClient(customDio: dio),
+        );
+        final paused = await service.pauseExamAttempt('att-1');
+        expect(paused.attemptId, 'att-1');
+        expect(paused.status, 'PAUSED');
+        expect(paused.timeRemainingSeconds, 1200);
+
+        final resumed = await service.resumeExamAttempt('att-1');
+        expect(resumed.attemptId, 'att-1');
+        expect(resumed.status, 'IN_PROGRESS');
+        expect(resumed.timeRemainingSeconds, 1190);
+
+        final retaken = await service.retakeExam('exam-1');
+        expect(retaken.attemptId, 'att-2');
+        expect(retaken.examId, 'exam-1');
+        expect(retaken.timeRemainingSeconds, 3600);
+        expect(retaken.questions, hasLength(1));
+        expect(retaken.totalQuestions, 115);
+      },
+    );
   });
 
+  group('BookmarkService typed cache invalidation', () {
+    test(
+      'deleteBookmark invalidates typed EXAM_QUESTION cache and bumps version',
+      () async {
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        dio.httpClientAdapter = _StubAdapter((options) {
+          if (options.method == 'DELETE') {
+            return _json({'deleted': true});
+          }
+          return _json({
+            'bookmarks': [
+              {
+                'id': 'bm-1',
+                'type': 'EXAM_QUESTION',
+                'itemId': 'exam-1',
+                'title': 'Physics 2024',
+              },
+            ],
+          });
+        });
+
+        final service = BookmarkService(apiClient: ApiClient(customDio: dio));
+        final startVersion = BookmarkService.bookmarkStateVersion.value;
+
+        // Populate typed cache.
+        await service.streamBookmarks(type: 'EXAM_QUESTION').last;
+        expect(dio.httpClientAdapter, isA<_StubAdapter>());
+
+        await service.deleteBookmark('bm-1', type: 'EXAM_QUESTION');
+        expect(BookmarkService.bookmarkStateVersion.value, startVersion + 1);
+
+        // Re-reading typed cache should fetch fresh from network (not stale hit).
+        final adapter = dio.httpClientAdapter as _StubAdapter;
+        final reqsBefore = adapter.requests.length;
+        await service.streamBookmarks(type: 'EXAM_QUESTION').last;
+        expect(adapter.requests.length, reqsBefore + 1);
+      },
+    );
+  });
+
+  group(
+    'TopicAlignmentService CacheManager & Custom Exam History API v2.2.0',
+    () {
+      test(
+        'caches subject topics via CacheManager and parses custom exam history',
+        () async {
+          final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+          final adapter = _StubAdapter((options) {
+            if (options.path.contains('/topics')) {
+              return _json({
+                'topics': [
+                  {'id': 't-calc', 'name': 'Calculus'},
+                ],
+              });
+            }
+            if (options.path == ApiEndpoints.customExamHistory) {
+              return _json({
+                'totalCount': 1,
+                'attempts': [
+                  {
+                    'id': 'cust-att-1',
+                    'title': 'Mathematics · Calculus · 2024 · Grade 12',
+                    'subjectId': 'sub-math',
+                    'subject': {
+                      'id': 'sub-math',
+                      'name': 'Mathematics',
+                      'code': 'MATH',
+                    },
+                    'topicId': 't-calc',
+                    'topic': {'id': 't-calc', 'name': 'Calculus'},
+                    'year': 2024,
+                    'gradeLevel': 12,
+                    'status': 'SUBMITTED',
+                    'totalQuestions': 15,
+                    'score': 12,
+                    'maxScore': 15,
+                    'correctAnswers': 12,
+                    'incorrectAnswers': 3,
+                    'accuracyPercentage': 80,
+                    'passed': true,
+                    'startedAt': '2026-12-14T08:15:00.000Z',
+                    'submittedAt': '2026-12-14T08:30:00.000Z',
+                  },
+                ],
+              });
+            }
+            return _json({});
+          });
+          dio.httpClientAdapter = adapter;
+
+          final service = TopicAlignmentService(
+            apiClient: ApiClient(customDio: dio),
+            notesService: _FakeNotesService(),
+          );
+
+          final topics1 = await service.getSubjectTopics(
+            'sub-math',
+            gradeLevel: 12,
+          );
+          final topics2 = await service.getSubjectTopics(
+            'sub-math',
+            gradeLevel: 12,
+          );
+          expect(topics1.single.name, 'Calculus');
+          expect(topics2.single.name, 'Calculus');
+          expect(
+            adapter.requests.where((r) => r.path.contains('/topics')).length,
+            1,
+          );
+
+          final history = await service.getCustomExamHistory(
+            subjectId: 'sub-math',
+            status: 'SUBMITTED',
+          );
+          expect(history.totalCount, 1);
+          expect(history.attempts.single.id, 'cust-att-1');
+          expect(history.attempts.single.status, ExamUserStatus.submitted);
+          expect(history.attempts.single.accuracyPercentage, 80);
+          expect(history.attempts.single.passed, isTrue);
+        },
+      );
+    },
+  );
+
   group('Cross-screen sync & dynamic header widgets', () {
-    testWidgets('BookmarksScreen displays dynamic Social Science stream header', (
-      tester,
-    ) async {
-      const socialUser = UserModel(
-        id: 'stu-2',
-        email: 'social@kuta.app',
-        name: 'Sara',
-        gradeLevel: GradeLevel.grade12,
-        academicStream: AcademicStream.social,
-        onboardingCompleted: true,
-      );
-      final authBloc = AuthBloc(_FakeAuthService(socialUser));
-      authBloc.add(const AuthCheckRequested());
-      await tester.runAsync(
-        () => authBloc.stream.firstWhere((s) => s is AuthAuthenticated),
-      );
-      final fakeBookmarks = _FakeBookmarkService(const [
-        BookmarkItem(
-          id: 'bm-1',
-          type: 'EXAM_QUESTION',
-          itemId: 'exam-hist-1',
-          title: 'History - 2024 National Exam',
-          subjectId: 'sub-hist',
-        ),
-      ]);
+    testWidgets(
+      'BookmarksScreen displays dynamic Social Science stream header',
+      (tester) async {
+        const socialUser = UserModel(
+          id: 'stu-2',
+          email: 'social@kuta.app',
+          name: 'Sara',
+          gradeLevel: GradeLevel.grade12,
+          academicStream: AcademicStream.social,
+          onboardingCompleted: true,
+        );
+        final authBloc = AuthBloc(_FakeAuthService(socialUser));
+        authBloc.add(const AuthCheckRequested());
+        await tester.runAsync(
+          () => authBloc.stream.firstWhere((s) => s is AuthAuthenticated),
+        );
+        final fakeBookmarks = _FakeBookmarkService(const [
+          BookmarkItem(
+            id: 'bm-1',
+            type: 'EXAM_QUESTION',
+            itemId: 'exam-hist-1',
+            title: 'History - 2024 National Exam',
+            subjectId: 'sub-hist',
+          ),
+        ]);
 
-      final examDio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
-      examDio.httpClientAdapter = _StubAdapter(
-        (_) => _json({'exams': const []}),
-      );
-      final fakeExamService = NationalExamService(
-        apiClient: ApiClient(customDio: examDio),
-      );
+        final examDio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        examDio.httpClientAdapter = _StubAdapter(
+          (_) => _json({'exams': const []}),
+        );
+        final fakeExamService = NationalExamService(
+          apiClient: ApiClient(customDio: examDio),
+        );
 
-      await tester.pumpWidget(
-        BlocProvider<AuthBloc>.value(
-          value: authBloc,
-          child: MaterialApp(
-            home: BookmarksScreen(
-              service: fakeBookmarks,
-              examService: fakeExamService,
+        await tester.pumpWidget(
+          BlocProvider<AuthBloc>.value(
+            value: authBloc,
+            child: MaterialApp(
+              home: BookmarksScreen(
+                service: fakeBookmarks,
+                examService: fakeExamService,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('SOCIAL SCIENCE STREAM'), findsOneWidget);
-      expect(find.text('NATURAL SCIENCE STREAM'), findsNothing);
+        expect(find.text('SOCIAL SCIENCE STREAM'), findsOneWidget);
+        expect(find.text('NATURAL SCIENCE STREAM'), findsNothing);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(() => authBloc.close());
-    });
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(() => authBloc.close());
+      },
+    );
 
-    testWidgets('ExamSimulatorScreen updates banner automatically on examStateVersion change', (
-      tester,
-    ) async {
-      var calls = 0;
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
-      dio.httpClientAdapter = _StubAdapter((options) {
-        calls++;
-        final action = calls == 1 ? 'Start Exam' : 'Resume Exam';
-        final status = calls == 1 ? 'NOT_STARTED' : 'IN_PROGRESS';
-        return _json({
-          'student': {
-            'name': 'Ruth',
-            'gradeLevel': 12,
-            'stream': 'NATURAL',
-            'isPremium': false,
-          },
-          'bannerExam': {
-            'examId': 'exam-eng-2024',
-            'title': '2024 National Exam',
-            'subjectName': 'English',
-            'status': status,
-            'action': action,
-            'timeRemainingSeconds': 1800,
-            'answeredQuestions': calls == 1 ? 0 : 12,
-            'totalQuestions': 100,
-          },
-          'subjectsCount': 0,
-          'subjects': const [],
+    testWidgets(
+      'ExamSimulatorScreen updates banner automatically on examStateVersion change',
+      (tester) async {
+        var calls = 0;
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        dio.httpClientAdapter = _StubAdapter((options) {
+          calls++;
+          final action = calls == 1 ? 'Start Exam' : 'Resume Exam';
+          final status = calls == 1 ? 'NOT_STARTED' : 'IN_PROGRESS';
+          return _json({
+            'student': {
+              'name': 'Ruth',
+              'gradeLevel': 12,
+              'stream': 'NATURAL',
+              'isPremium': false,
+            },
+            'bannerExam': {
+              'examId': 'exam-eng-2024',
+              'title': '2024 National Exam',
+              'subjectName': 'English',
+              'status': status,
+              'action': action,
+              'timeRemainingSeconds': 1800,
+              'answeredQuestions': calls == 1 ? 0 : 12,
+              'totalQuestions': 100,
+            },
+            'subjectsCount': 0,
+            'subjects': const [],
+          });
         });
-      });
 
-      final examService = NationalExamService(apiClient: ApiClient(customDio: dio));
-      await tester.pumpWidget(
-        MaterialApp(home: ExamSimulatorScreen(examService: examService)),
-      );
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
+        final examService = NationalExamService(
+          apiClient: ApiClient(customDio: dio),
+        );
+        await tester.pumpWidget(
+          MaterialApp(home: ExamSimulatorScreen(examService: examService)),
+        );
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Start Exam'), findsOneWidget);
+        expect(find.text('Start Exam'), findsOneWidget);
 
-      await NationalExamService.notifyExamStateChanged();
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
+        await NationalExamService.notifyExamStateChanged();
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Resume Exam'), findsOneWidget);
-      expect(find.text('Q 12/100'), findsOneWidget);
-    });
+        expect(find.text('Resume Exam'), findsOneWidget);
+        expect(find.text('Q 12/100'), findsOneWidget);
+      },
+    );
   });
 
   group('Exam screens stay overflow-free across viewports', () {
@@ -572,55 +799,57 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('NationalExamResultScreen renders overflow-free at ${entry.key}', (
-        tester,
-      ) async {
-        tester.view.physicalSize = entry.value;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+      testWidgets(
+        'NationalExamResultScreen renders overflow-free at ${entry.key}',
+        (tester) async {
+          tester.view.physicalSize = entry.value;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: NationalExamResultScreen(
-              attemptId: 'att-1',
-              title: 'Physics 2024 National Exam',
-              initialReview: sampleResult,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      });
-
-      testWidgets('NationalExamAttemptScreen preview renders overflow-free at ${entry.key}', (
-        tester,
-      ) async {
-        tester.view.physicalSize = entry.value;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: NationalExamAttemptScreen(
-              examId: 'e-1',
-              title: 'Physics 2024 National Exam',
-              preview: true,
-              initialAttempt: sampleAttempt,
-              alignmentService: TopicAlignmentService(
-                notesService: _FakeNotesService(),
+          await tester.pumpWidget(
+            MaterialApp(
+              home: NationalExamResultScreen(
+                attemptId: 'att-1',
+                title: 'Physics 2024 National Exam',
+                initialReview: sampleResult,
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      });
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'NationalExamAttemptScreen preview renders overflow-free at ${entry.key}',
+        (tester) async {
+          tester.view.physicalSize = entry.value;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: NationalExamAttemptScreen(
+                examId: 'e-1',
+                title: 'Physics 2024 National Exam',
+                preview: true,
+                initialAttempt: sampleAttempt,
+                alignmentService: TopicAlignmentService(
+                  notesService: _FakeNotesService(),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+      );
 
       testWidgets('SubjectExamsScreen renders overflow-free at ${entry.key}', (
         tester,
