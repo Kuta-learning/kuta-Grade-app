@@ -157,8 +157,9 @@ class AppRouter {
                 initialTopicId: topicId,
                 initialTopicName: topicName,
                 initialYear: yearStr != null ? int.tryParse(yearStr) : null,
-                initialGradeLevel:
-                    gradeStr != null ? int.tryParse(gradeStr) : null,
+                initialGradeLevel: gradeStr != null
+                    ? int.tryParse(gradeStr)
+                    : null,
               );
             },
           ),
@@ -374,8 +375,11 @@ class AppRouter {
           final attemptId = state.uri.queryParameters['attemptId'] ?? '';
           final title = state.uri.queryParameters['title'] ?? 'National Exam';
           final extra = state.extra;
-          final examId = state.uri.queryParameters['examId'] ??
-              (extra is Map<String, dynamic> ? extra['examId'] as String? : null);
+          final examId =
+              state.uri.queryParameters['examId'] ??
+              (extra is Map<String, dynamic>
+                  ? extra['examId'] as String?
+                  : null);
           var isCustomExam = state.uri.queryParameters['custom'] == 'true';
           var subjectId = state.uri.queryParameters['subjectId'];
           var subjectName = state.uri.queryParameters['subjectName'];
