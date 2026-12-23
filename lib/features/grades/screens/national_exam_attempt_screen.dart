@@ -77,7 +77,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   bool _isSubmitted = false;
   bool _isPaused = false;
   bool _wasPausedBeforeStudy = false;
-  bool _paletteExpanded = false;
+  int _paletteSection = 0;
+  static const int _paletteSectionSize = 25;
   String? _errorMessage;
   String? _saveError;
 
@@ -108,6 +109,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
       _errorMessage = null;
       _saveError = null;
       _currentQuestionIndex = 0;
+      _paletteSection = 0;
     });
 
     try {
@@ -172,6 +174,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ..clear()
           ..addAll(flaggedQuestions);
         _currentQuestionIndex = initialIndex;
+        _paletteSection = initialIndex ~/ _paletteSectionSize;
         _isLoading = false;
         _isPaused = attempt.isPaused;
       });
@@ -369,7 +372,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ],
         ),
         content: Text(
-          'Your answers have been autosaved and your exam timer is paused on the server. Take a break and resume when you are ready.',
+          'Your progress is saved and the timer is paused. Take a break and resume when you\'re ready.',
           style: const TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
@@ -512,6 +515,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     }
     setState(() {
       _currentQuestionIndex = newIndex;
+      _paletteSection = newIndex ~/ _paletteSectionSize;
     });
     if (_attempt != null && _attempt!.attemptId.isNotEmpty) {
       unawaited(_saveQuestionPosition(_attempt!.attemptId, newIndex));
@@ -773,18 +777,6 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Color(0xFFC2410C),
-            ),
-            child: const Icon(Icons.person, color: Colors.white, size: 20),
-          ),
-        ),
       ],
     );
   }
@@ -869,6 +861,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
     if (_currentQuestionIndex >= attempt.questions.length) {
       _currentQuestionIndex = attempt.questions.length - 1;
+      _paletteSection = _currentQuestionIndex ~/ _paletteSectionSize;
     }
     final question = attempt.questions[_currentQuestionIndex];
     final isLastQuestion =
@@ -939,66 +932,6 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
                 _buildPausePill(),
               ],
             ),
-            if (_isPaused) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFF59E0B)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.pause_circle_filled_rounded,
-                      color: Color(0xFFD97706),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Exam is paused. Tap "Resume" to continue answering.',
-                        style: const TextStyle(
-                          fontFamily: AppTypography.fontFamilyOpenSans,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF92400E),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    InkWell(
-                      onTap: _resumeAttempt,
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFD97706),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'Resume',
-                          style: TextStyle(
-                            fontFamily: AppTypography.fontFamilyOpenSans,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             if (_saveError != null && !_isPaused) ...[
               const SizedBox(height: 10),
               Text(
@@ -1024,46 +957,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ],
           const SizedBox(height: 16),
 
-          // 4. Question Text & Math formula Box
-          _buildQuestionCard(question),
-          const SizedBox(height: 16),
-
-          // 5. Option Cards
-          for (var index = 0; index < question.options.length; index++) ...[
-            _buildOptionCard(
-              option: question.options[index],
-              fallbackLabel: String.fromCharCode(65 + index),
-              isSelected: question.options[index].id == selectedOptionId,
-              onTap: widget.preview
-                  ? null
-                  : () =>
-                        _selectOption(question.id, question.options[index].id),
-            ),
-            const SizedBox(height: 10),
-          ],
-
-          // 6. Clear Selection Action
-          if (!widget.preview && selectedOptionId != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => _clearSelection(question.id),
-                icon: const Icon(
-                  Icons.clear_rounded,
-                  size: 15,
-                  color: Color(0xFF64748B),
-                ),
-                label: Text(
-                  'Clear Selection',
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ),
-            ),
+          // 4. Question & Options Card
+          _buildQuestionCard(question, selectedOptionId: selectedOptionId),
           const SizedBox(height: 16),
 
           // Related Short Notes for the current question's topic
@@ -1414,8 +1309,11 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     );
   }
 
-  /// Question Card with formula box styling
-  Widget _buildQuestionCard(ExamQuestion question) {
+  /// Question card containing the prompt, image and all answer options.
+  Widget _buildQuestionCard(
+    ExamQuestion question, {
+    required String? selectedOptionId,
+  }) {
     final resolvedImg = _resolveImageUrl(question.imageUrl);
 
     return Container(
@@ -1470,6 +1368,43 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
                     },
                     errorBuilder: (context, error, stackTrace) =>
                         const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (question.options.isNotEmpty) const SizedBox(height: 18),
+          for (var index = 0; index < question.options.length; index++) ...[
+            _buildOptionCard(
+              option: question.options[index],
+              fallbackLabel: String.fromCharCode(65 + index),
+              isSelected: question.options[index].id == selectedOptionId,
+              onTap: widget.preview
+                  ? null
+                  : () =>
+                        _selectOption(question.id, question.options[index].id),
+            ),
+            if (index != question.options.length - 1)
+              const SizedBox(height: 10),
+          ],
+          if (!widget.preview && selectedOptionId != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _clearSelection(question.id),
+                icon: const Icon(
+                  Icons.clear_rounded,
+                  size: 15,
+                  color: Color(0xFF64748B),
+                ),
+                label: Text(
+                  'Clear Selection',
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF64748B),
                   ),
                 ),
               ),
@@ -1664,9 +1599,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     required int unansweredCount,
     required List<ExamQuestion> questions,
   }) {
-    final displayCount = _paletteExpanded
-        ? totalQuestions
-        : min(25, totalQuestions);
+    final totalSections = (totalQuestions / _paletteSectionSize).ceil();
+    final activeSection = min(
+      max(_paletteSection, 0),
+      max(0, totalSections - 1),
+    );
+    final startIndex = activeSection * _paletteSectionSize;
+    final displayCount = min(_paletteSectionSize, totalQuestions - startIndex);
 
     return Container(
       width: double.infinity,
@@ -1681,10 +1620,14 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Palette Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(
                     Icons.apps_rounded,
@@ -1703,15 +1646,33 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
                   ),
                 ],
               ),
-              Text(
-                'Section 1 of 1',
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF2563EB),
+              if (totalSections > 1)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildPaletteSectionArrow(
+                      icon: Icons.chevron_left_rounded,
+                      enabled: activeSection > 0,
+                      onTap: () =>
+                          setState(() => _paletteSection = activeSection - 1),
+                    ),
+                    Text(
+                      'Section ${activeSection + 1} of $totalSections',
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF2563EB),
+                      ),
+                    ),
+                    _buildPaletteSectionArrow(
+                      icon: Icons.chevron_right_rounded,
+                      enabled: activeSection < totalSections - 1,
+                      onTap: () =>
+                          setState(() => _paletteSection = activeSection + 1),
+                    ),
+                  ],
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -1758,10 +1719,11 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               childAspectRatio: 1.15,
             ),
             itemBuilder: (context, index) {
-              final qId = questions[index].id;
+              final questionIndex = startIndex + index;
+              final qId = questions[questionIndex].id;
               final isAnswered = _selectedAnswers.containsKey(qId);
               final isFlagged = _flaggedQuestionIds.contains(qId);
-              final isCurrent = _currentQuestionIndex == index;
+              final isCurrent = _currentQuestionIndex == questionIndex;
 
               Color bgColor;
               Color textColor;
@@ -1783,7 +1745,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               }
 
               return InkWell(
-                onTap: () => _setQuestionIndex(index),
+                onTap: () => _setQuestionIndex(questionIndex),
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
                   decoration: BoxDecoration(
@@ -1795,7 +1757,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
                     children: [
                       Center(
                         child: Text(
-                          '${index + 1}',
+                          '${questionIndex + 1}',
                           style: TextStyle(
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 14,
@@ -1820,37 +1782,24 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               );
             },
           ),
-          const SizedBox(height: 14),
-
-          // View all questions expander
-          if (totalQuestions > 25)
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: () =>
-                    setState(() => _paletteExpanded = !_paletteExpanded),
-                style: TextButton.styleFrom(
-                  backgroundColor: const Color(0xFFF8FAFC),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: Text(
-                  _paletteExpanded
-                      ? 'Show fewer questions ⌃'
-                      : 'View all $totalQuestions Questions ⌄',
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2563EB),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPaletteSectionArrow({
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return IconButton(
+      onPressed: enabled ? onTap : null,
+      icon: Icon(icon, size: 20),
+      color: const Color(0xFF2563EB),
+      disabledColor: const Color(0xFFCBD5E1),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      visualDensity: VisualDensity.compact,
     );
   }
 
