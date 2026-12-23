@@ -467,6 +467,7 @@ class ExamAnswerSubmission {
   Map<String, dynamic> toSaveProgressJson() => {
     'questionId': questionId,
     'selectedOptionId': selectedOptionId,
+    'textResponse': null,
     'isFlagged': isFlagged,
   };
 
@@ -476,6 +477,7 @@ class ExamAnswerSubmission {
   Map<String, dynamic> toSubmitJson() => {
     'questionId': questionId,
     'selectedOptionId': selectedOptionId,
+    'textResponse': null,
   };
 }
 

@@ -448,6 +448,71 @@ void main() {
         expect(retaken.totalQuestions, 115);
       },
     );
+
+    test(
+      'save-progress and submit include nullable textResponse for the updated answer contract',
+      () async {
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+        final adapter = _StubAdapter((options) {
+          if (options.path.contains('/save-progress')) {
+            return _json({'message': 'Progress saved successfully'});
+          }
+          return _json({
+            'attemptId': 'att-1',
+            'score': 1,
+            'totalQuestions': 1,
+            'accuracyPercentage': 100,
+          });
+        });
+        dio.httpClientAdapter = adapter;
+
+        final service = NationalExamService(
+          apiClient: ApiClient(customDio: dio),
+        );
+        const answers = [
+          ExamAnswerSubmission(
+            questionId: 'q-1',
+            selectedOptionId: 'o-1',
+            isFlagged: true,
+          ),
+        ];
+
+        final saved = await service.saveExamProgress(
+          'att-1',
+          timeRemainingSeconds: 5700,
+          answers: answers,
+        );
+        expect(saved, isTrue);
+
+        await service.submitExamAttempt(
+          'att-1',
+          answers: answers,
+          timeRemainingSeconds: 5690,
+        );
+
+        expect(adapter.requests, hasLength(2));
+        final saveData = adapter.requests[0].data as Map<String, dynamic>;
+        expect(saveData['timeRemainingSeconds'], 5700);
+        expect(saveData['answers'], [
+          {
+            'questionId': 'q-1',
+            'selectedOptionId': 'o-1',
+            'textResponse': null,
+            'isFlagged': true,
+          },
+        ]);
+
+        final submitData = adapter.requests[1].data as Map<String, dynamic>;
+        expect(submitData['timeRemainingSeconds'], 5690);
+        expect(submitData['answers'], [
+          {
+            'questionId': 'q-1',
+            'selectedOptionId': 'o-1',
+            'textResponse': null,
+          },
+        ]);
+      },
+    );
   });
 
   group('BookmarkService typed cache invalidation', () {
