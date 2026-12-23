@@ -73,7 +73,7 @@ Future<void> startAndOpenCustomTopicExam(
         'isCustomExam': true,
         'subjectId': subjectId,
         'subjectName': subjectName,
-        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        'gradeLevel': ?gradeLevel,
       },
     );
   } on CustomExamLockedException catch (e) {

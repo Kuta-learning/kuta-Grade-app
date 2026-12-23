@@ -40,6 +40,22 @@ abstract class StorageKeys {
   /// Epoch timestamp (milliseconds) when [examDashboardCache] was last updated.
   static const String examDashboardCacheTime = 'exam_dashboard_cache_time';
 
+  /// Generates cache key for curriculum topics of an exam subject/year/grade.
+  static String examSubjectTopicsCache(
+    String subjectId,
+    int? year,
+    int? gradeLevel,
+  ) =>
+      'exam_topics_${subjectId}_${year ?? 'all'}_${gradeLevel ?? 'all'}';
+
+  /// Generates cache key for topic-based exam recommendations.
+  static String examRecommendationsCache(String topicId) =>
+      'exam_recommendations_$topicId';
+
+  /// Generates cache key for topic-based short note recommendations.
+  static String shortNotesRecommendationsCache(String topicId) =>
+      'short_notes_recommendations_$topicId';
+
   // ── Bookmarks Cache ───────────────────────────────────────────────────────
   /// Serialized JSON string of bookmarked items list.
   static const String bookmarksCache = 'bookmarks_cache';

@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 
+import '../../../core/cache/cache_manager.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/storage/storage_keys.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
 import '../models/national_exam_models.dart';
@@ -19,6 +22,7 @@ import 'notes_service.dart';
 /// - GET /student/questions
 /// - POST /student/custom-exams/start
 /// - POST /student/custom-exams/:attemptId/submit
+/// - GET /student/custom-exams/history
 /// - GET /student/custom-exams/:attemptId
 /// - GET /short-notes/subjects
 /// - GET /short-notes/subjects/:subjectId
@@ -28,21 +32,32 @@ import 'notes_service.dart';
 class TopicAlignmentService {
   final ApiClient _apiClient;
   final NotesService _notesService;
+  final CacheManager _cacheManager;
 
-  // Lightweight session caches keyed by topicId / query so moving between
-  // questions doesn't spam identical requests.
-  final Map<String, ExamRecommendationsResponse> _examRecCache = {};
-  final Map<String, ShortNotesRecommendationsResponse> _noteRecCache = {};
-  final Map<String, List<CurriculumTopic>> _topicsCache = {};
+  static const Duration _defaultCacheTtl = Duration(minutes: 5);
+
   List<NoteSubjectItem>? _shortNotesSubjectsCache;
 
-  TopicAlignmentService({
+  factory TopicAlignmentService({
     ApiClient? apiClient,
     NotesService? notesService,
-  }) : _apiClient = apiClient ?? ApiClient(),
-       _notesService =
-           notesService ??
-           ApiNotesService(apiClient: apiClient ?? ApiClient());
+    CacheManager? cacheManager,
+  }) {
+    final resolvedClient = apiClient ?? ApiClient();
+    return TopicAlignmentService._internal(
+      apiClient: resolvedClient,
+      notesService: notesService ?? ApiNotesService(apiClient: resolvedClient),
+      cacheManager: cacheManager ?? CacheManager.instance,
+    );
+  }
+
+  TopicAlignmentService._internal({
+    required ApiClient apiClient,
+    required NotesService notesService,
+    required CacheManager cacheManager,
+  }) : _apiClient = apiClient,
+       _notesService = notesService,
+       _cacheManager = cacheManager;
 
   /// GET /student/subjects/:subjectId/topics?year=...&gradeLevel=...
   Future<List<CurriculumTopic>> getSubjectTopics(
@@ -52,43 +67,70 @@ class TopicAlignmentService {
     bool forceRefresh = false,
   }) async {
     if (subjectId.trim().isEmpty) return const [];
-    final cacheKey = '${subjectId}_${year ?? 'all'}_${gradeLevel ?? 'all'}';
-    if (!forceRefresh && _topicsCache.containsKey(cacheKey)) {
-      return _topicsCache[cacheKey]!;
-    }
-
-    try {
-      final response = await _apiClient.client.get(
-        ApiEndpoints.studentSubjectTopics(subjectId),
-        queryParameters: {
-          'year': ?year,
-          'gradeLevel': ?gradeLevel,
-        },
-      );
-
-      if (response.statusCode == 200 && response.data != null) {
-        final list = ApiResponse.resourceList(
-          response.data,
-          keys: const ['topics', 'items', 'results'],
-        );
-        final parsed = list
+    final cacheKey = StorageKeys.examSubjectTopicsCache(
+      subjectId.trim(),
+      year,
+      gradeLevel,
+    );
+    return _cacheManager.get<List<CurriculumTopic>>(
+      key: cacheKey,
+      ttl: _defaultCacheTtl,
+      forceRefresh: forceRefresh,
+      fromJson: (raw) {
+        final decoded = jsonDecode(raw);
+        if (decoded is! List) return const [];
+        return decoded
             .map(ApiResponse.asMap)
             .whereType<Map<String, dynamic>>()
             .map(CurriculumTopic.fromJson)
             .where((t) => t.id.isNotEmpty || t.name.isNotEmpty)
             .toList();
-        _topicsCache[cacheKey] = parsed;
-        return parsed;
-      }
-      return const [];
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) return const [];
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to load topics';
-      throw Exception(msg);
-    }
+      },
+      toJson: (topics) => jsonEncode(
+        topics
+            .map(
+              (t) => {
+                'id': t.id,
+                'name': t.name,
+                if (t.subjectId != null) 'subjectId': t.subjectId,
+                if (t.subjectName != null) 'subjectName': t.subjectName,
+              },
+            )
+            .toList(),
+      ),
+      networkFetch: () async {
+        try {
+          final response = await _apiClient.client.get(
+            ApiEndpoints.studentSubjectTopics(subjectId),
+            queryParameters: {
+              'year': ?year,
+              'gradeLevel': ?gradeLevel,
+            },
+          );
+
+          if (response.statusCode == 200 && response.data != null) {
+            final list = ApiResponse.resourceList(
+              response.data,
+              keys: const ['topics', 'items', 'results'],
+            );
+            return list
+                .map(ApiResponse.asMap)
+                .whereType<Map<String, dynamic>>()
+                .map(CurriculumTopic.fromJson)
+                .where((t) => t.id.isNotEmpty || t.name.isNotEmpty)
+                .toList();
+          }
+          return const [];
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 404) return const [];
+          final msg =
+              ApiResponse.message(e.response?.data) ??
+              e.message ??
+              'Failed to load topics';
+          throw Exception(msg);
+        }
+      },
+    );
   }
 
   /// GET /student/questions?subjectId=...&topicId=...&year=...&gradeLevel=...
@@ -178,32 +220,99 @@ class TopicAlignmentService {
     String topicId, {
     bool forceRefresh = false,
   }) async {
-    if (topicId.trim().isEmpty) return const ExamRecommendationsResponse();
-    if (!forceRefresh && _examRecCache.containsKey(topicId)) {
-      return _examRecCache[topicId]!;
-    }
+    final cleanId = topicId.trim();
+    if (cleanId.isEmpty) return const ExamRecommendationsResponse();
+    final cacheKey = StorageKeys.examRecommendationsCache(cleanId);
 
-    try {
-      final response = await _apiClient.client.get(
-        ApiEndpoints.examRecommendations,
-        queryParameters: {'topicId': topicId},
-      );
-      if (response.statusCode == 200 && response.data != null) {
-        final parsed = ExamRecommendationsResponse.fromDynamic(response.data);
-        _examRecCache[topicId] = parsed;
-        return parsed;
-      }
-      return const ExamRecommendationsResponse();
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        return const ExamRecommendationsResponse();
-      }
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to load related exams';
-      throw Exception(msg);
-    }
+    return _cacheManager.get<ExamRecommendationsResponse>(
+      key: cacheKey,
+      ttl: _defaultCacheTtl,
+      forceRefresh: forceRefresh,
+      fromJson: (raw) => ExamRecommendationsResponse.fromDynamic(jsonDecode(raw)),
+      toJson: (rec) => jsonEncode({
+        if (rec.topic != null)
+          'topic': {
+            'id': rec.topic!.id,
+            'name': rec.topic!.name,
+            if (rec.topic!.subjectId != null) 'subjectId': rec.topic!.subjectId,
+            if (rec.topic!.subjectName != null)
+              'subjectName': rec.topic!.subjectName,
+          },
+        'exams': rec.exams
+            .map(
+              (e) => {
+                'id': e.id,
+                'title': e.title,
+                if (e.subjectId != null) 'subjectId': e.subjectId,
+                if (e.subjectName != null) 'subjectName': e.subjectName,
+                if (e.topicId != null) 'topicId': e.topicId,
+                if (e.topicName != null) 'topicName': e.topicName,
+                if (e.year != null) 'year': e.year,
+                if (e.gradeLevel != null) 'gradeLevel': e.gradeLevel,
+                if (e.durationMinutes != null)
+                  'durationMinutes': e.durationMinutes,
+                if (e.totalQuestions != null) 'totalQuestions': e.totalQuestions,
+                if (e.matchingQuestionsCount != null)
+                  'matchingQuestionsCount': e.matchingQuestionsCount,
+                'userStatus': e.userStatus.name.toUpperCase(),
+                if (e.attemptId != null) 'attemptId': e.attemptId,
+                'accessState': e.access.state.name.toUpperCase(),
+                'isLocked': e.access.isLocked,
+              },
+            )
+            .toList(),
+        'sampleQuestions': rec.sampleQuestions
+            .map(
+              (q) => {
+                'id': q.id,
+                'text': q.text,
+                if (q.resourceUrl != null) 'resourceUrl': q.resourceUrl,
+                if (q.order != null) 'order': q.order,
+                if (q.topicId != null) 'topicId': q.topicId,
+                if (q.topicName != null) 'topicName': q.topicName,
+                if (q.subjectId != null) 'subjectId': q.subjectId,
+                if (q.subjectName != null) 'subjectName': q.subjectName,
+                if (q.examId != null) 'examId': q.examId,
+                if (q.examTitle != null) 'examTitle': q.examTitle,
+                if (q.year != null) 'year': q.year,
+                if (q.gradeLevel != null) 'gradeLevel': q.gradeLevel,
+                'options': q.options
+                    .map(
+                      (o) => {
+                        'id': o.id,
+                        'text': o.text,
+                        if (o.label != null) 'label': o.label,
+                      },
+                    )
+                    .toList(),
+                'accessState': q.access.state.name.toUpperCase(),
+                'isLocked': q.access.isLocked,
+              },
+            )
+            .toList(),
+      }),
+      networkFetch: () async {
+        try {
+          final response = await _apiClient.client.get(
+            ApiEndpoints.examRecommendations,
+            queryParameters: {'topicId': cleanId},
+          );
+          if (response.statusCode == 200 && response.data != null) {
+            return ExamRecommendationsResponse.fromDynamic(response.data);
+          }
+          return const ExamRecommendationsResponse();
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 404) {
+            return const ExamRecommendationsResponse();
+          }
+          final msg =
+              ApiResponse.message(e.response?.data) ??
+              e.message ??
+              'Failed to load related exams';
+          throw Exception(msg);
+        }
+      },
+    );
   }
 
   /// GET /short-notes/recommendations?topicId=...
@@ -211,36 +320,72 @@ class TopicAlignmentService {
     String topicId, {
     bool forceRefresh = false,
   }) async {
-    if (topicId.trim().isEmpty) {
+    final cleanId = topicId.trim();
+    if (cleanId.isEmpty) {
       return const ShortNotesRecommendationsResponse();
     }
-    if (!forceRefresh && _noteRecCache.containsKey(topicId)) {
-      return _noteRecCache[topicId]!;
-    }
+    final cacheKey = StorageKeys.shortNotesRecommendationsCache(cleanId);
 
-    try {
-      final response = await _apiClient.client.get(
-        ApiEndpoints.shortNotesRecommendations,
-        queryParameters: {'topicId': topicId},
-      );
-      if (response.statusCode == 200 && response.data != null) {
-        final parsed = ShortNotesRecommendationsResponse.fromDynamic(
-          response.data,
-        );
-        _noteRecCache[topicId] = parsed;
-        return parsed;
-      }
-      return const ShortNotesRecommendationsResponse();
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        return const ShortNotesRecommendationsResponse();
-      }
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to load related short notes';
-      throw Exception(msg);
-    }
+    return _cacheManager.get<ShortNotesRecommendationsResponse>(
+      key: cacheKey,
+      ttl: _defaultCacheTtl,
+      forceRefresh: forceRefresh,
+      fromJson: (raw) =>
+          ShortNotesRecommendationsResponse.fromDynamic(jsonDecode(raw)),
+      toJson: (rec) => jsonEncode({
+        if (rec.topic != null)
+          'topic': {
+            'id': rec.topic!.id,
+            'name': rec.topic!.name,
+            if (rec.topic!.subjectId != null) 'subjectId': rec.topic!.subjectId,
+            if (rec.topic!.subjectName != null)
+              'subjectName': rec.topic!.subjectName,
+          },
+        'notes': rec.notes
+            .map(
+              (n) => {
+                'id': n.id,
+                'chapterId': n.chapterId,
+                'chapterNumber': n.chapterNumber,
+                'title': n.title,
+                'description': n.description,
+                if (n.subjectId != null) 'subjectId': n.subjectId,
+                if (n.subjectName != null) 'subjectName': n.subjectName,
+                if (n.topicId != null) 'topicId': n.topicId,
+                if (n.topicName != null) 'topicName': n.topicName,
+                if (n.gradeLevel != null) 'gradeLevel': n.gradeLevel,
+                if (n.year != null) 'year': n.year,
+                'pageCount': n.pageCount,
+                'fileSize': n.fileSize,
+                if (n.pdfUrl != null) 'pdfUrl': n.pdfUrl,
+                'accessState': n.access.state.name.toUpperCase(),
+                'isLocked': n.access.isLocked,
+              },
+            )
+            .toList(),
+      }),
+      networkFetch: () async {
+        try {
+          final response = await _apiClient.client.get(
+            ApiEndpoints.shortNotesRecommendations,
+            queryParameters: {'topicId': cleanId},
+          );
+          if (response.statusCode == 200 && response.data != null) {
+            return ShortNotesRecommendationsResponse.fromDynamic(response.data);
+          }
+          return const ShortNotesRecommendationsResponse();
+        } on DioException catch (e) {
+          if (e.response?.statusCode == 404) {
+            return const ShortNotesRecommendationsResponse();
+          }
+          final msg =
+              ApiResponse.message(e.response?.data) ??
+              e.message ??
+              'Failed to load related short notes';
+          throw Exception(msg);
+        }
+      },
+    );
   }
 
   /// POST /student/custom-exams/start
@@ -273,13 +418,13 @@ class TopicAlignmentService {
         'subjectId': subjectId.trim(),
         if (topicId != null && topicId.trim().isNotEmpty)
           'topicId': topicId.trim(),
-        if (year != null) 'year': year,
-        if (gradeLevel != null) 'gradeLevel': gradeLevel,
+        'year': ?year,
+        'gradeLevel': ?gradeLevel,
         if (limit != null && limit > 0) 'limit': limit,
         if (shuffle) 'shuffle': shuffle,
         if (durationMinutes != null && durationMinutes > 0)
           'durationMinutes': durationMinutes,
-        if (passingScore != null) 'passingScore': passingScore,
+        'passingScore': ?passingScore,
         if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
       };
 
@@ -333,8 +478,7 @@ class TopicAlignmentService {
         'answers': answers
             .map((a) => {...a.toSubmitJson(), 'textResponse': null})
             .toList(),
-        if (timeRemainingSeconds != null)
-          'timeRemainingSeconds': timeRemainingSeconds,
+        'timeRemainingSeconds': ?timeRemainingSeconds,
       };
       final response = await _apiClient.client.post(
         ApiEndpoints.customExamSubmit(attemptId),
@@ -355,6 +499,38 @@ class TopicAlignmentService {
           ApiResponse.message(e.response?.data) ??
           e.message ??
           'Failed to submit custom exam';
+      throw Exception(msg);
+    }
+  }
+
+  /// GET /student/custom-exams/history (API v2.2.0)
+  Future<CustomExamHistoryResponse> getCustomExamHistory({
+    String? subjectId,
+    String? topicId,
+    int? gradeLevel,
+    String? status,
+    int limit = 50,
+  }) async {
+    try {
+      final response = await _apiClient.client.get(
+        ApiEndpoints.customExamHistory,
+        queryParameters: {
+          if (subjectId != null && subjectId.isNotEmpty) 'subjectId': subjectId,
+          if (topicId != null && topicId.isNotEmpty) 'topicId': topicId,
+          'gradeLevel': ?gradeLevel,
+          if (status != null && status.isNotEmpty) 'status': status,
+          'limit': limit,
+        },
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        return CustomExamHistoryResponse.fromDynamic(response.data);
+      }
+      return const CustomExamHistoryResponse();
+    } on DioException catch (e) {
+      final msg =
+          ApiResponse.message(e.response?.data) ??
+          e.message ??
+          'Failed to fetch custom exam history';
       throw Exception(msg);
     }
   }
@@ -737,9 +913,6 @@ class TopicAlignmentService {
   }
 
   void clearCaches() {
-    _examRecCache.clear();
-    _noteRecCache.clear();
-    _topicsCache.clear();
     _shortNotesSubjectsCache = null;
   }
 }

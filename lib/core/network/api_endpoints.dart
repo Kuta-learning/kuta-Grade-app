@@ -112,6 +112,7 @@ class ApiEndpoints {
       '/student/subjects/$subjectId/topics';
   static const String studentQuestions = '/student/questions';
   static const String customExamStart = '/student/custom-exams/start';
+  static const String customExamHistory = '/student/custom-exams/history';
   static String customExamSubmit(String attemptId) =>
       '/student/custom-exams/$attemptId/submit';
   static String customExamDetail(String attemptId) =>

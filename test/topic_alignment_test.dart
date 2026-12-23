@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kuta_grade/core/cache/cache_manager.dart';
 import 'package:kuta_grade/core/network/api_client.dart';
 import 'package:kuta_grade/core/router/route_names.dart';
+import 'package:kuta_grade/core/storage/shared_prefs_storage.dart';
 import 'package:kuta_grade/features/grades/bloc/grades_bloc.dart';
 import 'package:kuta_grade/features/grades/models/curriculum_topic.dart';
 import 'package:kuta_grade/features/grades/models/national_exam_models.dart';
@@ -310,8 +312,11 @@ void main() {
   });
 
   group('Part 4 Topic-Based Recommendations & Custom Exams', () {
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
+      SharedPrefsStorage.resetForTesting();
+      await SharedPrefsStorage.getInstance();
+      CacheManager.instance.clearMemoryCache();
     });
 
     test('ExamAttempt & ExamQuestionReviewItem parse custom exam start/submit contracts', () {
@@ -594,8 +599,11 @@ void main() {
   });
 
   group('Part 4 Two-Way Recommendation Flows (Widget)', () {
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
+      SharedPrefsStorage.resetForTesting();
+      await SharedPrefsStorage.getInstance();
+      CacheManager.instance.clearMemoryCache();
     });
 
     testWidgets(

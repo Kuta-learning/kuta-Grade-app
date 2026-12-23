@@ -482,3 +482,107 @@ class CustomExamEmptyException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Summary item returned by `GET /student/custom-exams/history` (API v2.2.0).
+class CustomExamHistoryItem {
+  final String id;
+  final String title;
+  final String? subjectId;
+  final String? subjectName;
+  final String? topicId;
+  final String? topicName;
+  final int? year;
+  final int? gradeLevel;
+  final ExamUserStatus status;
+  final int totalQuestions;
+  final int? score;
+  final int? maxScore;
+  final int? correctAnswers;
+  final int? incorrectAnswers;
+  final double? accuracyPercentage;
+  final bool? passed;
+  final DateTime? startedAt;
+  final DateTime? submittedAt;
+
+  const CustomExamHistoryItem({
+    required this.id,
+    required this.title,
+    this.subjectId,
+    this.subjectName,
+    this.topicId,
+    this.topicName,
+    this.year,
+    this.gradeLevel,
+    this.status = ExamUserStatus.notStarted,
+    this.totalQuestions = 0,
+    this.score,
+    this.maxScore,
+    this.correctAnswers,
+    this.incorrectAnswers,
+    this.accuracyPercentage,
+    this.passed,
+    this.startedAt,
+    this.submittedAt,
+  });
+
+  factory CustomExamHistoryItem.fromJson(Map<String, dynamic> json) {
+    final subjectMap = ApiResponse.asMap(json['subject']);
+    final topicMap = ApiResponse.asMap(json['topic']);
+    final rawAccuracy = json['accuracyPercentage'];
+    final accuracy = rawAccuracy is num
+        ? rawAccuracy.toDouble()
+        : double.tryParse(rawAccuracy?.toString() ?? '');
+
+    return CustomExamHistoryItem(
+      id: json['id']?.toString() ?? json['attemptId']?.toString() ?? '',
+      title: json['title']?.toString() ?? 'Custom Practice Exam',
+      subjectId:
+          json['subjectId']?.toString() ?? subjectMap?['id']?.toString(),
+      subjectName:
+          json['subjectName']?.toString() ?? subjectMap?['name']?.toString(),
+      topicId: json['topicId']?.toString() ?? topicMap?['id']?.toString(),
+      topicName:
+          json['topicName']?.toString() ?? topicMap?['name']?.toString(),
+      year: _toInt(json['year']),
+      gradeLevel: _toInt(json['gradeLevel']),
+      status: ExamUserStatus.fromString(json['status']?.toString()),
+      totalQuestions: _toInt(json['totalQuestions']) ?? 0,
+      score: _toInt(json['score']),
+      maxScore: _toInt(json['maxScore']),
+      correctAnswers: _toInt(json['correctAnswers']),
+      incorrectAnswers: _toInt(json['incorrectAnswers']),
+      accuracyPercentage: accuracy,
+      passed: json['passed'] is bool ? json['passed'] as bool : null,
+      startedAt: DateTime.tryParse(json['startedAt']?.toString() ?? ''),
+      submittedAt: DateTime.tryParse(json['submittedAt']?.toString() ?? ''),
+    );
+  }
+}
+
+/// Response wrapper for `GET /student/custom-exams/history`.
+class CustomExamHistoryResponse {
+  final int totalCount;
+  final List<CustomExamHistoryItem> attempts;
+
+  const CustomExamHistoryResponse({
+    this.totalCount = 0,
+    this.attempts = const [],
+  });
+
+  factory CustomExamHistoryResponse.fromDynamic(dynamic raw) {
+    final map = ApiResponse.resourceMap(raw, keys: const ['data']);
+    final list = ApiResponse.resourceList(
+      raw,
+      keys: const ['attempts', 'items', 'history', 'results'],
+    );
+    final parsed = list
+        .map(ApiResponse.asMap)
+        .whereType<Map<String, dynamic>>()
+        .map(CustomExamHistoryItem.fromJson)
+        .toList();
+    return CustomExamHistoryResponse(
+      totalCount: _toInt(map?['totalCount']) ?? parsed.length,
+      attempts: parsed,
+    );
+  }
+}
