@@ -60,7 +60,8 @@ class NationalExamAttemptScreen extends StatefulWidget {
       _NationalExamAttemptScreenState();
 }
 
-class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
+class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
+    with WidgetsBindingObserver {
   late final NationalExamService _service;
   late final TopicAlignmentService _alignmentService;
   final Map<String, String> _selectedAnswers = {};
@@ -76,6 +77,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   bool _isSubmitting = false;
   bool _isSubmitted = false;
   bool _isPaused = false;
+  bool _isAutoPausing = false;
   bool _wasPausedBeforeStudy = false;
   int _paletteSection = 0;
   static const int _paletteSectionSize = 25;
@@ -88,6 +90,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _service = widget.service ?? NationalExamService();
     _alignmentService = widget.alignmentService ?? TopicAlignmentService();
     _startOrResumeAttempt();
@@ -95,11 +98,19 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     if (!_isSubmitted && !widget.preview && !_isCustomExam) {
       unawaited(_saveProgress());
     }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      unawaited(_autoPauseAttempt());
+    }
   }
 
   Future<void> _startOrResumeAttempt() async {
@@ -535,6 +546,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   }
 
   Future<bool?> _showLeaveDialog() {
+    final pausesOnLeave = !_isCustomExam;
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -573,7 +585,9 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ],
         ),
         content: Text(
-          'Your timer and answers will continue saving in the background. You can resume at any time from Exam Simulator.',
+          pausesOnLeave
+              ? 'Your progress will be saved and the exam will be paused. You can resume at any time from Exam Simulator.'
+              : 'Your progress will be saved. You can resume at any time from Exam Simulator.',
           style: const TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
@@ -699,6 +713,50 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     }
   }
 
+  /// Pauses locally and on the server before leaving or when the app is
+  /// backgrounded so the attempt timer cannot keep running server-side.
+  Future<void> _autoPauseAttempt() async {
+    if (widget.preview ||
+        _isPaused ||
+        _isAutoPausing ||
+        _isSubmitting ||
+        _isSubmitted) {
+      return;
+    }
+    final attempt = _attempt;
+    if (attempt == null) return;
+
+    _isAutoPausing = true;
+    _timer?.cancel();
+    try {
+      await _saveProgress();
+      if (mounted) {
+        setState(() {
+          _isPaused = true;
+        });
+      } else {
+        _isPaused = true;
+      }
+
+      final attemptId = attempt.attemptId;
+      if (!_isCustomExam && attemptId.isNotEmpty) {
+        try {
+          final state = await _service.pauseExamAttempt(attemptId);
+          if (mounted && state.timeRemainingSeconds > 0) {
+            setState(() {
+              _remainingSeconds = state.timeRemainingSeconds;
+            });
+          }
+        } catch (_) {
+          // Progress is already saved; leave the exam locally paused if the
+          // server pause call fails.
+        }
+      }
+    } finally {
+      _isAutoPausing = false;
+    }
+  }
+
   Future<void> _handleLeaveRequest() async {
     if (widget.preview) {
       if (mounted) context.pop();
@@ -706,7 +764,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     }
     final shouldLeave = await _showLeaveDialog();
     if (shouldLeave != true || !mounted) return;
-    await _saveProgress();
+    await _autoPauseAttempt();
     await _service.invalidateDashboardCache();
     if (!mounted) return;
     context.pop();
