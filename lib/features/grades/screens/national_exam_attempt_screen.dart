@@ -873,8 +873,14 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
     final answeredCount = _selectedAnswers.length;
     final flaggedCount = _flaggedQuestionIds.length;
     final unansweredCount = max(0, totalQuestions - answeredCount);
-    final percentComplete = ((_currentQuestionIndex + 1) / totalQuestions * 100)
-        .round();
+    // Real attempts track completion by answered questions, not by the
+    // question currently being viewed. Previews are read-only, so they keep
+    // browsing progress instead.
+    final progress = widget.preview
+        ? (_currentQuestionIndex + 1) / totalQuestions
+        : answeredCount / totalQuestions;
+    final progressValue = progress.clamp(0.0, 1.0).toDouble();
+    final percentComplete = (progressValue * 100).round();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
@@ -913,7 +919,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
-              value: (_currentQuestionIndex + 1) / totalQuestions,
+              value: progressValue,
               minHeight: 7,
               backgroundColor: const Color(0xFFE2E8F0),
               valueColor: const AlwaysStoppedAnimation<Color>(
@@ -1620,58 +1626,42 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Palette Header
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
+          Row(
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.apps_rounded,
-                    size: 18,
-                    color: Color(0xFF2563EB),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Question Palette',
-                    style: const TextStyle(
-                      fontFamily: AppTypography.fontFamilyPoppins,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1E293B),
-                    ),
-                  ),
-                ],
-              ),
-              if (totalSections > 1)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+              Expanded(
+                child: Row(
                   children: [
-                    _buildPaletteSectionArrow(
-                      icon: Icons.chevron_left_rounded,
-                      enabled: activeSection > 0,
-                      onTap: () =>
-                          setState(() => _paletteSection = activeSection - 1),
+                    const Icon(
+                      Icons.apps_rounded,
+                      size: 18,
+                      color: Color(0xFF2563EB),
                     ),
-                    Text(
-                      'Section ${activeSection + 1} of $totalSections',
-                      style: const TextStyle(
-                        fontFamily: AppTypography.fontFamilyOpenSans,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF2563EB),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Question Palette',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyPoppins,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1E293B),
+                        ),
                       ),
                     ),
-                    _buildPaletteSectionArrow(
-                      icon: Icons.chevron_right_rounded,
-                      enabled: activeSection < totalSections - 1,
-                      onTap: () =>
-                          setState(() => _paletteSection = activeSection + 1),
-                    ),
                   ],
+                ),
+              ),
+              if (totalSections > 1)
+                Text(
+                  'Section ${activeSection + 1} of $totalSections',
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF2563EB),
+                  ),
                 ),
             ],
           ),
@@ -1782,24 +1772,68 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               );
             },
           ),
+          if (totalSections > 1) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildPaletteSectionButton(
+                    label: 'Previous',
+                    icon: Icons.chevron_left_rounded,
+                    enabled: activeSection > 0,
+                    onTap: () =>
+                        setState(() => _paletteSection = activeSection - 1),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildPaletteSectionButton(
+                    label: 'Next',
+                    icon: Icons.chevron_right_rounded,
+                    enabled: activeSection < totalSections - 1,
+                    onTap: () =>
+                        setState(() => _paletteSection = activeSection + 1),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildPaletteSectionArrow({
+  Widget _buildPaletteSectionButton({
+    required String label,
     required IconData icon,
     required bool enabled,
     required VoidCallback onTap,
   }) {
-    return IconButton(
-      onPressed: enabled ? onTap : null,
-      icon: Icon(icon, size: 20),
-      color: const Color(0xFF2563EB),
-      disabledColor: const Color(0xFFCBD5E1),
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-      visualDensity: VisualDensity.compact,
+    return SizedBox(
+      height: 46,
+      child: OutlinedButton.icon(
+        onPressed: enabled ? onTap : null,
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFF2563EB),
+          disabledForegroundColor: const Color(0xFF94A3B8),
+          backgroundColor: const Color(0xFFEFF6FF),
+          disabledBackgroundColor: const Color(0xFFF8FAFC),
+          side: BorderSide(
+            color: enabled ? const Color(0xFFBFDBFE) : const Color(0xFFE2E8F0),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: AppTypography.fontFamilyOpenSans,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
     );
   }
 
