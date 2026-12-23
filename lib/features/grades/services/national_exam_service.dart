@@ -235,10 +235,12 @@ class NationalExamService {
     required List<ExamAnswerSubmission> answers,
   }) async {
     try {
-      final payload = {
-        'timeRemainingSeconds': timeRemainingSeconds,
-        'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
-      };
+      // TEMP SAVE-PROGRESS PROBE: payload builder lives in the probe block at
+      // the bottom of this class; remove once the backend 500 is diagnosed.
+      final payload = _tempBuildSaveProgressPayload(
+        timeRemainingSeconds: timeRemainingSeconds,
+        answers: answers,
+      );
       final response = await _apiClient.client.put(
         ApiEndpoints.saveExamProgress(attemptId),
         data: payload,
@@ -246,7 +248,20 @@ class NationalExamService {
       return response.statusCode == 200 ||
           response.statusCode == 201 ||
           response.statusCode == 204;
-    } on DioException catch (_) {
+    } on DioException catch (e) {
+      // TEMP SAVE-PROGRESS PROBE START
+      if (_enableTempSaveProgressProbe &&
+          e.response?.statusCode == 500 &&
+          answers.isNotEmpty) {
+        if (await _tempProbeSaveProgress(
+          attemptId,
+          timeRemainingSeconds: timeRemainingSeconds,
+          answers: answers,
+        )) {
+          return true;
+        }
+      }
+      // TEMP SAVE-PROGRESS PROBE END
       return false;
     }
   }
@@ -475,4 +490,137 @@ class NationalExamService {
 
   /// POST /national-exams/:examId/retake
   Future<ExamAttempt> retakeExamAttempt(String examId) => retakeExam(examId);
+
+  // ===========================================================================
+  // TEMP SAVE-PROGRESS PROBE START
+  // Temporary diagnostics for the backend 500 on PUT .../save-progress when
+  // answers is non-empty. Delete this entire block and revert the
+  // `_tempBuildSaveProgressPayload` call in `saveExamProgress` once the correct
+  // backend answer shape is known.
+  // ===========================================================================
+  static const bool _enableTempSaveProgressProbe = true;
+  static int? _tempWorkingSaveProgressVariant;
+
+  static const List<String> _tempProbeVariantLabels = <String>[
+    'textResponse="" + isFlagged',
+    'textResponse="" without isFlagged',
+    'textResponse=null without isFlagged',
+    'questionId + selectedOptionId only',
+    'selectedOptionId + selectedOptionIds[] + textResponse=""',
+    'selectedOptionIds[] only + textResponse=""',
+  ];
+
+  static Map<String, dynamic> _tempProbeAnswer(
+    int variant,
+    ExamAnswerSubmission a,
+  ) {
+    switch (variant) {
+      case 0:
+        return {
+          'questionId': a.questionId,
+          'selectedOptionId': a.selectedOptionId,
+          'textResponse': '',
+          'isFlagged': a.isFlagged,
+        };
+      case 1:
+        return {
+          'questionId': a.questionId,
+          'selectedOptionId': a.selectedOptionId,
+          'textResponse': '',
+        };
+      case 2:
+        return {
+          'questionId': a.questionId,
+          'selectedOptionId': a.selectedOptionId,
+          'textResponse': null,
+        };
+      case 3:
+        return {
+          'questionId': a.questionId,
+          'selectedOptionId': a.selectedOptionId,
+        };
+      case 4:
+        return {
+          'questionId': a.questionId,
+          'selectedOptionId': a.selectedOptionId,
+          'selectedOptionIds': [a.selectedOptionId],
+          'textResponse': '',
+          'isFlagged': a.isFlagged,
+        };
+      case 5:
+        return {
+          'questionId': a.questionId,
+          'selectedOptionIds': [a.selectedOptionId],
+          'textResponse': '',
+        };
+      default:
+        return a.toSaveProgressJson();
+    }
+  }
+
+  Map<String, dynamic> _tempBuildSaveProgressPayload({
+    required int timeRemainingSeconds,
+    required List<ExamAnswerSubmission> answers,
+  }) {
+    final variant = _tempWorkingSaveProgressVariant;
+    return {
+      'timeRemainingSeconds': timeRemainingSeconds,
+      'answers': variant == null
+          ? answers.map((a) => a.toSaveProgressJson()).toList()
+          : answers.map((a) => _tempProbeAnswer(variant, a)).toList(),
+    };
+  }
+
+  Future<bool> _tempProbeSaveProgress(
+    String attemptId, {
+    required int timeRemainingSeconds,
+    required List<ExamAnswerSubmission> answers,
+  }) async {
+    debugPrint(
+      '🧪 [SAVE-PROGRESS PROBE] Base payload returned 500; trying '
+      '${_tempProbeVariantLabels.length} variants...',
+    );
+    for (var i = 0; i < _tempProbeVariantLabels.length; i++) {
+      final payload = {
+        'timeRemainingSeconds': timeRemainingSeconds,
+        'answers': answers.map((a) => _tempProbeAnswer(i, a)).toList(),
+      };
+      try {
+        final response = await _apiClient.client.put(
+          ApiEndpoints.saveExamProgress(attemptId),
+          data: payload,
+          options: Options(validateStatus: (_) => true),
+        );
+        final ok =
+            response.statusCode == 200 ||
+            response.statusCode == 201 ||
+            response.statusCode == 204;
+        debugPrint(
+          '🧪 [SAVE-PROGRESS PROBE] variant $i '
+          '(${_tempProbeVariantLabels[i]}) -> ${response.statusCode} '
+          'body=${response.data}',
+        );
+        if (ok) {
+          _tempWorkingSaveProgressVariant = i;
+          debugPrint(
+            '🧪 [SAVE-PROGRESS PROBE] ✅ variant $i works. Payload: $payload',
+          );
+          return true;
+        }
+      } catch (e) {
+        debugPrint(
+          '🧪 [SAVE-PROGRESS PROBE] variant $i '
+          '(${_tempProbeVariantLabels[i]}) threw: $e',
+        );
+      }
+    }
+    debugPrint(
+      '🧪 [SAVE-PROGRESS PROBE] ❌ All variants failed. This is a backend '
+      'handler/DB issue.',
+    );
+    return false;
+  }
+  // ===========================================================================
+  // TEMP SAVE-PROGRESS PROBE END
+  // ===========================================================================
 }
