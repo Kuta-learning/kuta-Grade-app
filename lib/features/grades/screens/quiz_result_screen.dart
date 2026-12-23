@@ -6,7 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/quiz_models.dart';
 
@@ -113,27 +113,18 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                 }
                 if (state is QuizReviewLoading) {
                   return const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Quiz Results...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   );
                 }
                 return const Center(
-                  child: KutaLoadingWidget(
-                    size: 130,
-                    label: 'Loading Quiz Results...',
-                  ),
+                  child: DotLottieLoadingWidget(),
                 );
               },
             )
           : (_review != null || _fallbackReview != null
                 ? _buildContent((_review ?? _fallbackReview)!)
                 : const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Quiz Results...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   )),
     );
   }

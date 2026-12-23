@@ -7,7 +7,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/quiz_models.dart';
 import '../services/api_courses_service.dart';
@@ -196,27 +196,18 @@ class _QuizScreenState extends State<QuizScreen> {
                 }
                 if (state is QuizLoading) {
                   return const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Quiz Questions...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   );
                 }
                 return const Center(
-                  child: KutaLoadingWidget(
-                    size: 130,
-                    label: 'Loading Quiz Questions...',
-                  ),
+                  child: DotLottieLoadingWidget(),
                 );
               },
             )
           : (_quiz != null || _fallbackQuiz != null
                 ? _buildQuizContent((_quiz ?? _fallbackQuiz)!, false)
                 : const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Quiz Questions...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   )),
     );
   }

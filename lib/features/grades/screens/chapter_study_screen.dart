@@ -7,7 +7,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/course_models.dart';
 
@@ -183,27 +183,18 @@ class _ChapterStudyScreenState extends State<ChapterStudyScreen> {
                 }
                 if (state is CourseLessonDetailLoading) {
                   return const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Lesson Content...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   );
                 }
                 return const Center(
-                  child: KutaLoadingWidget(
-                    size: 130,
-                    label: 'Loading Lesson Content...',
-                  ),
+                  child: DotLottieLoadingWidget(),
                 );
               },
             )
           : (_lesson != null || _fallbackLesson != null
                 ? _buildLessonView((_lesson ?? _fallbackLesson)!, false)
                 : const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Lesson Content...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   )),
     );
   }

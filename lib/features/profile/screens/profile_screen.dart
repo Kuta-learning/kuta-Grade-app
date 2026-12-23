@@ -5,7 +5,6 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/responsive_layout.dart';
 
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/asset_constants.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
@@ -112,11 +111,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return Center(
         child: Transform.translate(
           offset: const Offset(0, -75),
-          child: const DotLottieLoadingWidget(
-            assetPath: AssetConstants.loadingAnimation1,
-            color: AppColors.orange500,
-            size: 200,
-          ),
+          child: const DotLottieLoadingWidget(),
         ),
       );
     }

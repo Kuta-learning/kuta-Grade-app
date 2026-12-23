@@ -10,7 +10,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
 import '../../authentication/models/user_model.dart';
 import '../../profile/bloc/profile_bloc.dart';
@@ -264,10 +264,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                         return const Center(
                           child: Padding(
                             padding: EdgeInsets.symmetric(vertical: 48),
-                            child: KutaLoadingWidget(
-                              size: 130,
-                              label: 'Loading Courses...',
-                            ),
+                            child: DotLottieLoadingWidget(),
                           ),
                         );
                       }
@@ -283,10 +280,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                       return const Center(
                         child: Padding(
                           padding: EdgeInsets.symmetric(vertical: 48),
-                          child: KutaLoadingWidget(
-                            size: 130,
-                            label: 'Loading Courses...',
-                          ),
+                          child: DotLottieLoadingWidget(),
                         ),
                       );
                     },
@@ -297,10 +291,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                   const Center(
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 48),
-                      child: KutaLoadingWidget(
-                        size: 130,
-                        label: 'Loading Courses...',
-                      ),
+                      child: DotLottieLoadingWidget(),
                     ),
                   ),
               ],

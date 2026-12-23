@@ -7,7 +7,14 @@ import '../constants/asset_constants.dart';
 
 /// Reusable loading widget that renders a `.lottie` (dotLottie) animation
 /// tinted with the app's primary orange accent by default.
+///
+/// Change [defaultSize], [defaultAssetPath], or [defaultColor] here to update
+/// every screen-level loading animation across the app in one place.
 class DotLottieLoadingWidget extends StatelessWidget {
+  static const String defaultAssetPath = AssetConstants.loadingAnimation1;
+  static const double defaultSize = 170;
+  static const Color defaultColor = AppColors.orange500;
+
   final String assetPath;
   final double size;
   final String? label;
@@ -17,11 +24,11 @@ class DotLottieLoadingWidget extends StatelessWidget {
 
   const DotLottieLoadingWidget({
     super.key,
-    this.assetPath = AssetConstants.loadingAnimation1,
-    this.size = 140,
+    this.assetPath = defaultAssetPath,
+    this.size = defaultSize,
     this.label,
     this.labelStyle,
-    this.color = AppColors.orange500,
+    this.color = defaultColor,
     this.blendMode = BlendMode.srcIn,
   });
 

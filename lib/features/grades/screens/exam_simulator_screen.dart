@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/cache_response.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/constants/asset_constants.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../../core/router/route_names.dart';
@@ -438,11 +437,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                                   ? remainingHeight
                                   : 280,
                               child: const Center(
-                                child: DotLottieLoadingWidget(
-                                  assetPath: AssetConstants.loadingAnimation1,
-                                  color: AppColors.orange500,
-                                  size: 200,
-                                ),
+                                child: DotLottieLoadingWidget(),
                               ),
                             );
                           },

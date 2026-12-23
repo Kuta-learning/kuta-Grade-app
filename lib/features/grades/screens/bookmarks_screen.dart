@@ -7,7 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
 import '../models/bookmark_model.dart';
 import '../models/national_exam_models.dart';
@@ -360,7 +360,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Widget _buildBody() {
     if (_isLoading && _bookmarks.isEmpty) {
       return const Center(
-        child: KutaLoadingWidget(size: 130, label: 'Loading Bookmarks...'),
+        child: DotLottieLoadingWidget(),
       );
     }
 

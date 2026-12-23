@@ -6,7 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/course_models.dart';
 
@@ -144,27 +144,18 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                 }
                 if (state is CourseDetailLoading) {
                   return const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Course Structure...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   );
                 }
                 return const Center(
-                  child: KutaLoadingWidget(
-                    size: 130,
-                    label: 'Loading Course Structure...',
-                  ),
+                  child: DotLottieLoadingWidget(),
                 );
               },
             )
           : (_course != null || _fallbackCourse != null
                 ? _buildContent((_course ?? _fallbackCourse)!)
                 : const Center(
-                    child: KutaLoadingWidget(
-                      size: 130,
-                      label: 'Loading Course Structure...',
-                    ),
+                    child: DotLottieLoadingWidget(),
                   )),
     );
   }
