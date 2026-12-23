@@ -180,6 +180,28 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
     await _loadDashboardWithCache(isPullToRefresh: isPullToRefresh);
   }
 
+  // TEMP DEBUG: remove this method together with the "Replay Loading" button.
+  Future<void> _debugReplayLoading() async {
+    final previousData = _dashboardData;
+    if (previousData == null) return;
+
+    _dashboardSubscription?.cancel();
+    setState(() {
+      _dashboardData = null;
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    await Future.delayed(const Duration(seconds: 4));
+    if (!mounted) return;
+
+    setState(() {
+      _dashboardData = previousData;
+      _isLoading = false;
+      _errorMessage = null;
+    });
+  }
+
   int? _authenticatedGradeLevel() {
     try {
       final state = context.read<AuthBloc>().state;
@@ -497,6 +519,47 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                   );
                 },
               ),
+
+              // TEMP DEBUG: remove this block together with _debugReplayLoading.
+              if (_dashboardData != null)
+                Positioned(
+                  right: 16,
+                  bottom: 112 + MediaQuery.of(context).padding.bottom,
+                  child: Material(
+                    elevation: 6,
+                    color: AppColors.orange500,
+                    borderRadius: BorderRadius.circular(24),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: _debugReplayLoading,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.replay_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              'Replay Loading',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
           bottomNavigationBar: widget.showBottomNav
