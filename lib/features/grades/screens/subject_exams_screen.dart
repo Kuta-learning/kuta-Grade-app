@@ -4,11 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/constants/asset_constants.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
@@ -84,12 +85,12 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   void initState() {
     super.initState();
     _bookmarkService = widget.bookmarkService ?? BookmarkService();
-    _selectedTopicId = (widget.initialTopicId != null &&
-            widget.initialTopicId!.isNotEmpty)
+    _selectedTopicId =
+        (widget.initialTopicId != null && widget.initialTopicId!.isNotEmpty)
         ? widget.initialTopicId
         : null;
-    _selectedTopicName = (widget.initialTopicName != null &&
-            widget.initialTopicName!.isNotEmpty)
+    _selectedTopicName =
+        (widget.initialTopicName != null && widget.initialTopicName!.isNotEmpty)
         ? widget.initialTopicName
         : null;
     _selectedYear = widget.initialYear;
@@ -130,10 +131,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   Future<void> _loadBookmarkedExams({bool forceRefresh = false}) async {
     await _bookmarkSub?.cancel();
     _bookmarkSub = _bookmarkService
-        .streamBookmarks(
-          type: 'EXAM_QUESTION',
-          forceRefresh: forceRefresh,
-        )
+        .streamBookmarks(type: 'EXAM_QUESTION', forceRefresh: forceRefresh)
         .listen(
           (response) {
             if (!mounted) return;
@@ -233,10 +231,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       );
       if (mounted) {
         final mapped = list.map(_fromBackendPaper).toList();
-        final paperYears = mapped
-            .map((p) => p.year)
-            .whereType<int>()
-            .toSet();
+        final paperYears = mapped.map((p) => p.year).whereType<int>().toSet();
         final mergedYears = {..._years, ...paperYears}.toList()
           ..sort((a, b) => b.compareTo(a));
 
@@ -437,7 +432,10 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     );
   }
 
-  Future<void> _openExamAttempt(_ExamPaperModel paper, {bool preview = false}) async {
+  Future<void> _openExamAttempt(
+    _ExamPaperModel paper, {
+    bool preview = false,
+  }) async {
     if (paper.id.isEmpty) {
       AppSnackBar.showError(
         context,
@@ -476,7 +474,8 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     if (attemptId == null || attemptId.isEmpty) {
       // 1. Try local storage for cached latest attempt ID for this exam
       try {
-        final storage = SharedPrefsStorage.instanceOrNull ??
+        final storage =
+            SharedPrefsStorage.instanceOrNull ??
             await SharedPrefsStorage.getInstance();
         attemptId = await storage.getString(
           StorageKeys.examLatestAttemptId(paper.id),
@@ -544,10 +543,14 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   }
 
   Widget _buildBody() {
-    // Initial loading state with custom Rive animation
+    // Initial loading state with dotLottie loading animation
     if (_isLoading && _papers.isEmpty) {
       return const Center(
-        child: KutaLoadingWidget(size: 140, label: 'Loading Exam Papers...'),
+        child: DotLottieLoadingWidget(
+          assetPath: AssetConstants.loadingAnimation1,
+          color: AppColors.orange500,
+          size: 200,
+        ),
       );
     }
 
@@ -619,8 +622,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
         _selectedTopicId != null ||
         _selectedYear != null ||
         _selectedGradeLevel != null;
-    final hasQuestionQuery =
-        _selectedTopicId != null || _selectedYear != null;
+    final hasQuestionQuery = _selectedTopicId != null || _selectedYear != null;
 
     // Empty state when there are no papers and no active filters
     if (_papers.isEmpty && !hasActiveFilters) {
