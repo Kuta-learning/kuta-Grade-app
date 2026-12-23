@@ -84,6 +84,45 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   String? _errorMessage;
   String? _saveError;
 
+  // TEMP IMAGE DIAGNOSTIC START
+  // Read-only scan + shortcut button; remove this block, the scan call, and the
+  // AppBar action after image questions have been verified.
+  List<int> _debugImageQuestionIndices = const [];
+  int _debugImageCursor = 0;
+
+  void _debugScanImageQuestions(List<ExamQuestion> questions) {
+    final indices = <int>[];
+    for (var i = 0; i < questions.length; i++) {
+      final url = questions[i].imageUrl?.trim() ?? '';
+      if (url.isNotEmpty) indices.add(i);
+    }
+    _debugImageQuestionIndices = indices;
+    _debugImageCursor = 0;
+    debugPrint(
+      '🖼️ [IMAGE SCAN] Found ${indices.length} question(s) with imageUrl.',
+    );
+    for (final index in indices) {
+      final question = questions[index];
+      debugPrint(
+        '🖼️ [IMAGE SCAN] #${index + 1} id=${question.id} '
+        'url=${question.imageUrl}',
+      );
+    }
+  }
+
+  void _debugJumpToNextImageQuestion() {
+    if (_debugImageQuestionIndices.isEmpty || _attempt == null) return;
+    final index = _debugImageQuestionIndices[_debugImageCursor];
+    _debugImageCursor =
+        (_debugImageCursor + 1) % _debugImageQuestionIndices.length;
+    debugPrint(
+      '🖼️ [IMAGE SCAN] Opening question #${index + 1} '
+      '(${_debugImageQuestionIndices.length} image questions total)',
+    );
+    _setQuestionIndex(index);
+  }
+  // TEMP IMAGE DIAGNOSTIC END
+
   bool get _isCustomExam =>
       widget.isCustomExam || (_attempt?.isCustomExam ?? false);
 
@@ -172,6 +211,9 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       }
 
       if (!mounted) return;
+      // TEMP IMAGE DIAGNOSTIC START
+      _debugScanImageQuestions(attempt.questions);
+      // TEMP IMAGE DIAGNOSTIC END
       setState(() {
         _attempt = attempt;
         _remainingSeconds = attempt.timeRemainingSeconds;
@@ -835,6 +877,27 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
             ),
           ),
+        // TEMP IMAGE DIAGNOSTIC START
+        if (_debugImageQuestionIndices.isNotEmpty)
+          Tooltip(
+            message:
+                'Jump to next image question '
+                '(${_debugImageQuestionIndices.length} found)',
+            child: TextButton.icon(
+              onPressed: _debugJumpToNextImageQuestion,
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              icon: const Icon(Icons.image_search_rounded, size: 20),
+              label: Text(
+                'IMG ${_debugImageQuestionIndices.length}',
+                style: const TextStyle(
+                  fontFamily: AppTypography.fontFamilyOpenSans,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        // TEMP IMAGE DIAGNOSTIC END
       ],
     );
   }
