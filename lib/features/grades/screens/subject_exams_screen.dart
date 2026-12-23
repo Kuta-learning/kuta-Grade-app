@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/constants/asset_constants.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
@@ -548,11 +547,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       return Center(
         child: Transform.translate(
           offset: const Offset(0, -75),
-          child: const DotLottieLoadingWidget(
-            assetPath: AssetConstants.loadingAnimation1,
-            color: AppColors.orange500,
-            size: 200,
-          ),
+          child: const DotLottieLoadingWidget(),
         ),
       );
     }
@@ -1387,8 +1382,12 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             decoration: BoxDecoration(
-              color: AppColors.brandBlue,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFF1E5BB0),
+                width: 1.4,
+              ),
             ),
             child: Text(
               label,
@@ -1396,7 +1395,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: Color(0xFF1E5BB0),
               ),
             ),
           ),
@@ -1409,16 +1408,20 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             decoration: BoxDecoration(
-              color: AppColors.borderVariant,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFF1E5BB0),
+                width: 1.4,
+              ),
             ),
-            child: Text(
+            child: const Text(
               'Review',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.brandBlue,
+                color: Color(0xFF1E5BB0),
               ),
             ),
           ),

@@ -315,7 +315,37 @@ class NationalExamService {
           response.data,
           wrapperKeys: const ['result', 'attempt', 'review'],
         );
-        if (map != null) return ExamResultReview.fromJson(map);
+        if (map != null) {
+          final parsed = ExamResultReview.fromJson(map);
+          final hasGrading = parsed.questions.any(
+            (q) =>
+                q.gradedCorrect != null ||
+                q.isCorrect ||
+                (q.correctOptionId?.isNotEmpty ?? false) ||
+                (q.correctOptionText?.isNotEmpty ?? false),
+          );
+          if (!hasGrading) {
+            final sampleItem =
+                (map['questions'] is List &&
+                    (map['questions'] as List).isNotEmpty)
+                ? (map['questions'] as List).first
+                : (map['review'] is List && (map['review'] as List).isNotEmpty)
+                ? (map['review'] as List).first
+                : (map['answers'] is List &&
+                      (map['answers'] as List).isNotEmpty)
+                ? (map['answers'] as List).first
+                : null;
+            final sampleKeys = sampleItem is Map
+                ? sampleItem.keys.toList()
+                : null;
+            debugPrint(
+              '[EXAM RESULT] GET $attemptId returned no per-question grading. '
+              'topKeys=${map.keys.toList()}, sampleItemKeys=$sampleKeys, '
+              'parsedQuestions=${parsed.questions.length}',
+            );
+          }
+          return parsed;
+        }
       }
       throw Exception('Failed to fetch exam results');
     } on DioException catch (e) {

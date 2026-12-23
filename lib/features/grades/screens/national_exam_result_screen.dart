@@ -6,7 +6,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
 import '../services/topic_alignment_service.dart';
@@ -83,20 +83,37 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     super.initState();
     _service = widget.service ?? NationalExamService();
 
-    // If we already have a full review (with question breakdown), render immediately.
+    // If we already have a full graded review, render immediately.
+    // Otherwise show what we have and fetch the full attempt review from GET.
     if (widget.initialReview != null &&
-        widget.initialReview!.questions.isNotEmpty) {
+        widget.initialReview!.questions.isNotEmpty &&
+        _hasPerQuestionGrading(widget.initialReview!)) {
       _result = widget.initialReview;
       _isLoading = false;
     } else if (widget.initialReview != null) {
-      // We have basic result data but no question breakdown — populate from fallback if present
-      // and fetch the full breakdown in the background.
-      _result = _populateWithFallbackQuestions(widget.initialReview!);
+      _result = widget.initialReview!.questions.isNotEmpty
+          ? widget.initialReview
+          : _populateWithFallbackQuestions(widget.initialReview!);
       _isLoading = false;
       _fetchFullReview();
     } else {
       _loadResult();
     }
+  }
+
+  bool _hasPerQuestionGrading(ExamResultReview review) {
+    return review.questions.any(
+      (q) =>
+          q.gradedCorrect != null ||
+          q.isCorrect ||
+          (q.correctOptionId != null && q.correctOptionId!.trim().isNotEmpty) ||
+          (q.correctOptionText != null &&
+              q.correctOptionText!.trim().isNotEmpty) ||
+          (q.correctOptionLabel != null &&
+              q.correctOptionLabel!.trim().isNotEmpty) ||
+          (q.correctOptionImageUrl != null &&
+              q.correctOptionImageUrl!.trim().isNotEmpty),
+    );
   }
 
   ExamResultReview _populateWithFallbackQuestions(ExamResultReview review) {
@@ -111,6 +128,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
 
       String? selectedText;
       String? selectedLabel;
+      String? selectedImageUrl;
       String? correctId;
       String? correctText;
       String? correctLabel;
@@ -119,6 +137,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
         if (opt.id == selectedId) {
           selectedText = opt.text;
           selectedLabel = opt.label;
+          selectedImageUrl = opt.imageUrl;
         }
       }
 
@@ -131,6 +150,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           selectedOptionId: selectedId,
           selectedOptionText: selectedText,
           selectedOptionLabel: selectedLabel,
+          selectedOptionImageUrl: selectedImageUrl,
           correctOptionId: correctId,
           correctOptionText: correctText,
           correctOptionLabel: correctLabel,
@@ -186,12 +206,23 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           ? await _alignmentService.getCustomExamAttempt(widget.attemptId)
           : await _service.getExamAttemptResult(widget.attemptId);
       if (!mounted) return;
-      if (full.questions.isNotEmpty) {
+      if (full.questions.isNotEmpty &&
+          (_hasPerQuestionGrading(full) ||
+              _result == null ||
+              _result!.questions.isEmpty)) {
         setState(() => _result = full);
       } else if (_result != null && _result!.questions.isEmpty) {
         setState(() => _result = _populateWithFallbackQuestions(_result!));
       }
-    } catch (_) {
+      if (!widget.isCustomExam && !_hasPerQuestionGrading(full)) {
+        debugPrint(
+          '[RESULTS] Full review returned ${full.questions.length} questions '
+          'with score=${full.score}/${full.totalQuestions} but NO per-question '
+          'isCorrect/correctOption fields parsed.',
+        );
+      }
+    } catch (e) {
+      debugPrint('[RESULTS] _fetchFullReview failed: $e');
       // Swallow — the basic result is already shown; breakdown is optional.
     } finally {
       if (mounted) {
@@ -245,10 +276,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       appBar: _buildAppBar(),
       body: _isLoading
           ? const Center(
-              child: KutaLoadingWidget(
-                size: 130,
-                label: 'Loading Exam Results...',
-              ),
+              child: DotLottieLoadingWidget(),
             )
           : _result != null
           ? _buildBody(_result!)
@@ -485,7 +513,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Color(0xFF1E5BB0),
+                                ),
+                              ),
                             )
                           : const Icon(Icons.replay_rounded, size: 20),
                       label: const Text(
@@ -497,10 +530,11 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.orange500,
+                        backgroundColor: Colors.white,
+                        foregroundColor: const Color(0xFF1E5BB0),
                         side: const BorderSide(
-                          color: AppColors.orange500,
-                          width: 1.5,
+                          color: Color(0xFF1E5BB0),
+                          width: 1.4,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(32),
@@ -559,14 +593,33 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
         titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
         contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-        title: const Text(
-          'Retake Exam?',
-          style: TextStyle(
-            fontFamily: AppTypography.fontFamilyPoppins,
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-            color: AppColors.headlineDark,
-          ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.orange500.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.replay_rounded,
+                color: AppColors.orange500,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Retake Exam?',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyPoppins,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  color: AppColors.headlineDark,
+                ),
+              ),
+            ),
+          ],
         ),
         content: const Text(
           'This will start a fresh attempt with reset timer and answers. Your current score will remain saved in your history.',
@@ -581,18 +634,20 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           OutlinedButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Color(0xFFCBD5E1)),
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF1E5BB0),
+              side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             ),
             child: const Text(
               'Cancel',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                fontSize: 14,
               ),
             ),
           ),
@@ -603,15 +658,16 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             ),
             child: const Text(
               'Start Fresh',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontWeight: FontWeight.w700,
+                fontSize: 14,
                 color: Colors.white,
               ),
             ),
@@ -1142,9 +1198,11 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
 
     String? selectedText = item.selectedOptionText;
     String? selectedLabel = item.selectedOptionLabel;
+    String? selectedImageUrl = item.selectedOptionImageUrl;
     String? correctId = item.correctOptionId;
     String? correctText = item.correctOptionText;
     String? correctLabel = item.correctOptionLabel;
+    String? correctImageUrl = item.correctOptionImageUrl;
 
     if (originalQ != null && originalQ.options.isNotEmpty) {
       // Look up user selected option details
@@ -1153,6 +1211,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           if (opt.id == selectedId) {
             selectedText ??= opt.text;
             selectedLabel ??= opt.label;
+            selectedImageUrl ??= opt.imageUrl;
             break;
           }
         }
@@ -1164,6 +1223,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           if (opt.id == correctId) {
             correctText ??= opt.text;
             correctLabel ??= opt.label;
+            correctImageUrl ??= opt.imageUrl;
             break;
           }
         }
@@ -1171,6 +1231,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     }
 
     bool isCorrect = item.isCorrect;
+    bool? gradedCorrect = item.gradedCorrect;
 
     // 1. Reconcile with exam summary: if 0 wrong answers and >= 1 correct,
     // or correctCount >= totalCount, this question is definitely correct!
@@ -1178,6 +1239,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       if ((wrongCount == 0 && correctCount > 0) ||
           (totalCount > 0 && correctCount >= totalCount)) {
         isCorrect = true;
+        gradedCorrect = true;
       }
     }
 
@@ -1188,22 +1250,26 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           selectedId.isNotEmpty &&
           selectedId == correctId) {
         isCorrect = true;
+        gradedCorrect = true;
       } else if (selectedLabel != null &&
           correctLabel != null &&
           selectedLabel.isNotEmpty &&
           selectedLabel.toUpperCase() == correctLabel.toUpperCase()) {
         isCorrect = true;
+        gradedCorrect = true;
       } else if (selectedText != null &&
           correctText != null &&
           selectedText.trim().isNotEmpty &&
           selectedText.trim().toLowerCase() ==
               correctText.trim().toLowerCase()) {
         isCorrect = true;
+        gradedCorrect = true;
       }
     }
 
     // When verified correct, populate the correct answer details from the verified choice
     if (isCorrect) {
+      gradedCorrect ??= true;
       correctId ??= selectedId;
       correctText = (correctText != null && correctText.trim().isNotEmpty)
           ? correctText
@@ -1211,6 +1277,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       correctLabel = (correctLabel != null && correctLabel.isNotEmpty)
           ? correctLabel
           : selectedLabel;
+      correctImageUrl ??= selectedImageUrl;
     }
 
     return ExamQuestionReviewItem(
@@ -1225,10 +1292,13 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       selectedOptionId: selectedId,
       selectedOptionText: selectedText,
       selectedOptionLabel: selectedLabel,
+      selectedOptionImageUrl: selectedImageUrl,
       correctOptionId: correctId,
       correctOptionText: correctText,
       correctOptionLabel: correctLabel,
+      correctOptionImageUrl: correctImageUrl,
       isCorrect: isCorrect,
+      gradedCorrect: gradedCorrect,
       explanation: item.explanation,
       topicId: item.topicId ?? originalQ?.topicId ?? _result?.topicId,
       topicName: item.topicName ?? originalQ?.topicName ?? _result?.topicName,
@@ -1272,24 +1342,50 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
         (question.selectedOptionText != null &&
             question.selectedOptionText!.trim().isNotEmpty) ||
         (question.selectedOptionLabel != null &&
-            question.selectedOptionLabel!.trim().isNotEmpty);
+            question.selectedOptionLabel!.trim().isNotEmpty) ||
+        (question.selectedOptionImageUrl != null &&
+            question.selectedOptionImageUrl!.trim().isNotEmpty);
+
+    final hasKnownCorrectAnswer =
+        (question.correctOptionId != null &&
+            question.correctOptionId!.trim().isNotEmpty) ||
+        (question.correctOptionText != null &&
+            question.correctOptionText!.trim().isNotEmpty) ||
+        (question.correctOptionLabel != null &&
+            question.correctOptionLabel!.trim().isNotEmpty) ||
+        (question.correctOptionImageUrl != null &&
+            question.correctOptionImageUrl!.trim().isNotEmpty);
 
     final isSelectedSameAsCorrect =
         (question.selectedOptionText != null &&
             question.correctOptionText != null &&
+            question.selectedOptionText!.trim().isNotEmpty &&
             question.selectedOptionText!.trim().toLowerCase() ==
                 question.correctOptionText!.trim().toLowerCase()) ||
         (question.selectedOptionLabel != null &&
             question.correctOptionLabel != null &&
+            question.selectedOptionLabel!.trim().isNotEmpty &&
             question.selectedOptionLabel!.trim().toUpperCase() ==
                 question.correctOptionLabel!.trim().toUpperCase()) ||
         (question.selectedOptionId != null &&
             question.correctOptionId != null &&
+            question.selectedOptionId!.isNotEmpty &&
             question.selectedOptionId == question.correctOptionId);
 
-    // Red wrong row ONLY appears if question is genuinely wrong AND user's answer is NOT identical to correct answer
+    final isExplicitlyWrong =
+        !question.isCorrect && question.gradedCorrect == false;
+
+    final showWrongOnly =
+        isExplicitlyWrong && !hasKnownCorrectAnswer;
+
+    final showNeutralAnswerOnly =
+        !question.isCorrect && !hasKnownCorrectAnswer && !isExplicitlyWrong;
+
+    // Red wrong row ONLY appears if question is genuinely wrong,
+    // a different correct answer is known, AND user selected a different option.
     final showWrongRow =
         !question.isCorrect &&
+        hasKnownCorrectAnswer &&
         !isSelectedSameAsCorrect &&
         wrongCount > 0 &&
         hasSelectedAnswer;
@@ -1386,26 +1482,48 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           ],
           const SizedBox(height: 10),
 
-          // Wrong answer row (ONLY rendered if user actually got it wrong and selected a different option)
-          if (showWrongRow) ...[
+          if (showWrongOnly) ...[
             _buildAnswerRow(
               isCorrect: false,
               label: question.selectedOptionLabel,
-              text: question.selectedOptionText ?? '',
+              text: hasSelectedAnswer
+                  ? (question.selectedOptionText ?? '')
+                  : 'Not answered',
+              imageUrl: question.selectedOptionImageUrl,
             ),
-            const SizedBox(height: 6),
-          ],
+          ] else if (showNeutralAnswerOnly) ...[
+            _buildNeutralAnswerRow(
+              label: question.selectedOptionLabel,
+              text: question.selectedOptionText ?? '',
+              imageUrl: question.selectedOptionImageUrl,
+              hasAnswer: hasSelectedAnswer,
+            ),
+          ] else ...[
+            // Wrong answer row (ONLY rendered if user actually got it wrong and selected a different option)
+            if (showWrongRow) ...[
+              _buildAnswerRow(
+                isCorrect: false,
+                label: question.selectedOptionLabel,
+                text: question.selectedOptionText ?? '',
+                imageUrl: question.selectedOptionImageUrl,
+              ),
+              const SizedBox(height: 6),
+            ],
 
-          // Correct answer row (always shows the verified correct answer in green)
-          _buildAnswerRow(
-            isCorrect: true,
-            label: question.correctOptionLabel ?? question.selectedOptionLabel,
-            text:
-                (question.correctOptionText != null &&
-                    question.correctOptionText!.trim().isNotEmpty)
-                ? question.correctOptionText!
-                : (question.selectedOptionText ?? ''),
-          ),
+            // Correct answer row (always shows the verified correct answer in green)
+            _buildAnswerRow(
+              isCorrect: true,
+              label: question.correctOptionLabel ?? question.selectedOptionLabel,
+              text:
+                  (question.correctOptionText != null &&
+                      question.correctOptionText!.trim().isNotEmpty)
+                  ? question.correctOptionText!
+                  : (question.selectedOptionText ?? ''),
+              imageUrl:
+                  question.correctOptionImageUrl ??
+                  (question.isCorrect ? question.selectedOptionImageUrl : null),
+            ),
+          ],
 
           // Optional explanation from backend
           if (question.explanation != null &&
@@ -1533,15 +1651,94 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     );
   }
 
+  Widget _buildNeutralAnswerRow({
+    String? label,
+    required String text,
+    String? imageUrl,
+    required bool hasAnswer,
+  }) {
+    final resolvedImg = _resolveImageUrl(imageUrl);
+    String answerText;
+    if (!hasAnswer) {
+      answerText = 'Not answered';
+    } else if (label != null && label.isNotEmpty && text.trim().isNotEmpty) {
+      answerText = '$label. $text';
+    } else if (label != null && label.isNotEmpty) {
+      answerText = 'Option $label';
+    } else {
+      answerText = text;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _statsBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            hasAnswer
+                ? Icons.radio_button_checked_rounded
+                : Icons.remove_circle_outline_rounded,
+            size: 17,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RichText(
+                  text: TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Your answer: ',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.headlineDark,
+                        ),
+                      ),
+                      TextSpan(
+                        text: answerText,
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 13,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (resolvedImg != null) ...[
+                  const SizedBox(height: 8),
+                  _buildOptionAnswerImage(resolvedImg),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAnswerRow({
     required bool isCorrect,
     String? label,
     required String text,
+    String? imageUrl,
   }) {
     final bg = isCorrect ? _correctBg : _wrongBg;
     final textColor = isCorrect ? _correctGreen : _wrongRed;
     final icon = isCorrect ? Icons.check_circle_rounded : Icons.cancel_rounded;
     final prefix = isCorrect ? 'Correct answer' : 'Your answer';
+    final resolvedImg = _resolveImageUrl(imageUrl);
 
     String answerText;
     if (label != null && label.isNotEmpty && text.trim().isNotEmpty) {
@@ -1567,31 +1764,99 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           Icon(icon, size: 17, color: textColor),
           const SizedBox(width: 6),
           Expanded(
-            child: RichText(
-              text: TextSpan(
-                children: [
-                  TextSpan(
-                    text: '$prefix: ',
-                    style: TextStyle(
-                      fontFamily: AppTypography.fontFamilyOpenSans,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RichText(
+                  text: TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$prefix: ',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: textColor,
+                        ),
+                      ),
+                      TextSpan(
+                        text: answerText,
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 13,
+                          color: textColor,
+                        ),
+                      ),
+                    ],
                   ),
-                  TextSpan(
-                    text: answerText,
+                ),
+                if (resolvedImg != null) ...[
+                  const SizedBox(height: 8),
+                  _buildOptionAnswerImage(resolvedImg),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionAnswerImage(String imageUrl) {
+    return GestureDetector(
+      onTap: () => _showImageZoom(context, imageUrl),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(maxHeight: 160),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: _borderColor),
+          ),
+          child: Image.network(
+            imageUrl,
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return Container(
+                height: 100,
+                alignment: Alignment.center,
+                child: const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) => Container(
+              height: 64,
+              alignment: Alignment.center,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.broken_image_outlined,
+                    size: 18,
+                    color: Color(0xFF94A3B8),
+                  ),
+                  SizedBox(width: 6),
+                  Text(
+                    'Image unavailable',
                     style: TextStyle(
                       fontFamily: AppTypography.fontFamilyOpenSans,
-                      fontSize: 13,
-                      color: textColor,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF64748B),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

@@ -8,6 +8,40 @@ int? _examInt(dynamic value) {
   return int.tryParse(value?.toString() ?? '');
 }
 
+double? _examDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '');
+}
+
+String? _examString(dynamic value) {
+  if (value == null || value is Map || value is List) return null;
+  final s = value.toString();
+  return s.isEmpty ? null : s;
+}
+
+bool? _examNullableBool(dynamic value) {
+  if (value is bool) return value;
+  if (value is num) return value > 0;
+  if (value is String) {
+    final s = value.trim().toLowerCase();
+    if (s == 'true' ||
+        s == '1' ||
+        s == 'correct' ||
+        s == 'right' ||
+        s == 'passed') {
+      return true;
+    }
+    if (s == 'false' ||
+        s == '0' ||
+        s == 'incorrect' ||
+        s == 'wrong' ||
+        s == 'failed') {
+      return false;
+    }
+  }
+  return null;
+}
+
 bool _examBool(dynamic value) {
   if (value is bool) return value;
   return value?.toString().toLowerCase() == 'true';
@@ -182,18 +216,39 @@ class ExamPaperItem {
   }
 }
 
+String? _examImageUrl(Map<String, dynamic>? json) {
+  if (json == null) return null;
+  for (final key in const [
+    'imageUrl',
+    'optionImageUrl',
+    'resourceUrl',
+    'image',
+  ]) {
+    final value = json[key]?.toString().trim();
+    if (value != null && value.isNotEmpty) return value;
+  }
+  return null;
+}
+
 class ExamOption {
   final String id;
   final String text;
   final String? label; // A, B, C, D
+  final String? imageUrl;
 
-  const ExamOption({required this.id, required this.text, this.label});
+  const ExamOption({
+    required this.id,
+    required this.text,
+    this.label,
+    this.imageUrl,
+  });
 
   factory ExamOption.fromJson(Map<String, dynamic> json) {
     return ExamOption(
       id: json['id']?.toString() ?? '',
       text: json['text']?.toString() ?? json['optionText']?.toString() ?? '',
       label: json['label']?.toString(),
+      imageUrl: _examImageUrl(json),
     );
   }
 }
@@ -489,10 +544,16 @@ class ExamQuestionReviewItem {
   final String? selectedOptionId;
   final String? selectedOptionText;
   final String? selectedOptionLabel;
+  final String? selectedOptionImageUrl;
   final String? correctOptionId;
   final String? correctOptionText;
   final String? correctOptionLabel;
+  final String? correctOptionImageUrl;
   final bool isCorrect;
+  /// Non-null when the backend explicitly supplied a grading verdict
+  /// (e.g. `isCorrect: true/false`, `status: CORRECT/INCORRECT`, or a
+  /// matching/mismatching `correctOption`).
+  final bool? gradedCorrect;
   final String? explanation;
   final String? topicId;
   final String? topicName;
@@ -511,10 +572,13 @@ class ExamQuestionReviewItem {
     this.selectedOptionId,
     this.selectedOptionText,
     this.selectedOptionLabel,
+    this.selectedOptionImageUrl,
     this.correctOptionId,
     this.correctOptionText,
     this.correctOptionLabel,
+    this.correctOptionImageUrl,
     required this.isCorrect,
+    this.gradedCorrect,
     this.explanation,
     this.topicId,
     this.topicName,
@@ -527,191 +591,228 @@ class ExamQuestionReviewItem {
   });
 
   factory ExamQuestionReviewItem.fromJson(Map<String, dynamic> json) {
-    final qRaw = json['question'];
-    final Map<String, dynamic>? qObj = qRaw is Map
-        ? (qRaw is Map<String, dynamic>
-              ? qRaw
-              : qRaw.map((k, v) => MapEntry(k.toString(), v)))
-        : null;
+    final qObj = _examMap(json['question']);
 
     final questionId =
-        json['questionId'] as String? ??
-        qObj?['id'] as String? ??
-        json['id'] as String? ??
+        _examString(json['questionId']) ??
+        _examString(qObj?['id']) ??
+        _examString(json['id']) ??
         '';
 
-    final order = json['order'] as int? ?? qObj?['order'] as int?;
+    final order = _examInt(json['order']) ?? _examInt(qObj?['order']);
 
     final questionText =
-        json['questionText'] as String? ??
-        qObj?['text'] as String? ??
-        qObj?['prompt'] as String? ??
-        json['text'] as String? ??
-        json['prompt'] as String? ??
+        _examString(json['questionText']) ??
+        _examString(qObj?['text']) ??
+        _examString(qObj?['prompt']) ??
+        _examString(json['text']) ??
+        _examString(json['prompt']) ??
         '';
 
     final imageUrl =
-        json['resourceUrl'] as String? ??
-        json['imageUrl'] as String? ??
-        json['image'] as String? ??
-        qObj?['resourceUrl'] as String? ??
-        qObj?['imageUrl'] as String? ??
-        qObj?['image'] as String?;
+        _examString(json['resourceUrl']) ??
+        _examString(json['imageUrl']) ??
+        _examString(json['image']) ??
+        _examString(qObj?['resourceUrl']) ??
+        _examString(qObj?['imageUrl']) ??
+        _examString(qObj?['image']);
 
     String? selectedOptId =
-        json['selectedOptionId'] as String? ?? json['userOptionId'] as String?;
+        _examString(json['selectedOptionId']) ??
+        _examString(json['userOptionId']);
     String? selectedOptText =
-        json['selectedOptionText'] as String? ??
-        json['userOptionText'] as String?;
+        _examString(json['selectedOptionText']) ??
+        _examString(json['userOptionText']);
     String? selectedOptLabel =
-        json['selectedOptionLabel'] as String? ??
-        json['userOptionLabel'] as String?;
+        _examString(json['selectedOptionLabel']) ??
+        _examString(json['userOptionLabel']);
+    String? selectedOptImageUrl =
+        _examString(json['selectedOptionImageUrl']) ??
+        _examString(json['userOptionImageUrl']);
 
-    // Check userAnswer object (OpenAPI contract)
-    if (json['userAnswer'] is Map) {
-      final uaRaw = json['userAnswer'] as Map;
-      final ua = uaRaw is Map<String, dynamic>
-          ? uaRaw
-          : uaRaw.map((k, v) => MapEntry(k.toString(), v));
+    // Check userAnswer / studentAnswer / selectedOption / userOption object (OpenAPI contract)
+    final uaMap = _examMap(json['userAnswer']);
+    final saMap = _examMap(json['studentAnswer']);
+    final soMap = _examMap(json['selectedOption']);
+    final uoMap = _examMap(json['userOption']);
+    if (uaMap != null) {
       selectedOptId ??=
-          ua['selectedOptionId'] as String? ?? ua['id'] as String?;
+          _examString(uaMap['selectedOptionId']) ??
+          _examString(uaMap['optionId']) ??
+          _examString(uaMap['id']);
       selectedOptText ??=
-          ua['selectedOptionText'] as String? ?? ua['text'] as String?;
-      selectedOptLabel ??= ua['label'] as String?;
-    } else if (json['selectedOption'] is Map) {
-      final soRaw = json['selectedOption'] as Map;
-      final so = soRaw is Map<String, dynamic>
-          ? soRaw
-          : soRaw.map((k, v) => MapEntry(k.toString(), v));
-      selectedOptId ??= so['id'] as String?;
-      selectedOptText ??= so['text'] as String?;
-      selectedOptLabel ??= so['label'] as String?;
-    } else if (json['userOption'] is Map) {
-      final uoRaw = json['userOption'] as Map;
-      final uo = uoRaw is Map<String, dynamic>
-          ? uoRaw
-          : uoRaw.map((k, v) => MapEntry(k.toString(), v));
-      selectedOptId ??= uo['id'] as String?;
-      selectedOptText ??= uo['text'] as String?;
-      selectedOptLabel ??= uo['label'] as String?;
+          _examString(uaMap['selectedOptionText']) ??
+          _examString(uaMap['text']) ??
+          _examString(uaMap['textResponse']);
+      selectedOptLabel ??= _examString(uaMap['label']);
+      selectedOptImageUrl ??= _examImageUrl(uaMap);
+    }
+    if (saMap != null) {
+      selectedOptId ??=
+          _examString(saMap['selectedOptionId']) ??
+          _examString(saMap['optionId']) ??
+          _examString(saMap['id']);
+      selectedOptText ??=
+          _examString(saMap['selectedOptionText']) ??
+          _examString(saMap['text']) ??
+          _examString(saMap['textResponse']);
+      selectedOptLabel ??= _examString(saMap['label']);
+      selectedOptImageUrl ??= _examImageUrl(saMap);
+    }
+    if (soMap != null) {
+      selectedOptId ??=
+          _examString(soMap['id']) ?? _examString(soMap['optionId']);
+      selectedOptText ??= _examString(soMap['text']);
+      selectedOptLabel ??= _examString(soMap['label']);
+      selectedOptImageUrl ??= _examImageUrl(soMap);
+    }
+    if (uoMap != null) {
+      selectedOptId ??=
+          _examString(uoMap['id']) ?? _examString(uoMap['optionId']);
+      selectedOptText ??= _examString(uoMap['text']);
+      selectedOptLabel ??= _examString(uoMap['label']);
+      selectedOptImageUrl ??= _examImageUrl(uoMap);
     }
 
     String? correctOptId =
-        json['correctOptionId'] as String? ??
-        qObj?['correctOptionId'] as String?;
+        _examString(json['correctOptionId']) ??
+        _examString(json['correctAnswerId']) ??
+        _examString(json['rightOptionId']) ??
+        _examString(qObj?['correctOptionId']) ??
+        _examString(qObj?['correctAnswerId']) ??
+        _examString(qObj?['rightOptionId']);
     String? correctOptText =
-        json['correctOptionText'] as String? ??
-        json['correctAnswer'] as String? ??
-        json['answer'] as String? ??
-        json['correct_answer'] as String?;
-    String? correctOptLabel = json['correctOptionLabel'] as String?;
+        _examString(json['correctOptionText']) ??
+        _examString(json['correctAnswerText']) ??
+        _examString(json['correctAnswer']) ??
+        _examString(json['answer']) ??
+        _examString(json['correct_answer']) ??
+        _examString(qObj?['correctOptionText']) ??
+        _examString(qObj?['correctAnswerText']) ??
+        _examString(qObj?['correctAnswer']);
+    String? correctOptLabel =
+        _examString(json['correctOptionLabel']) ??
+        _examString(qObj?['correctOptionLabel']);
+    String? correctOptImageUrl =
+        _examString(json['correctOptionImageUrl']) ??
+        _examString(json['correctAnswerImageUrl']) ??
+        _examString(qObj?['correctOptionImageUrl']);
 
-    // Check correctAnswer object (OpenAPI contract)
-    if (json['correctAnswer'] is Map) {
-      final caRaw = json['correctAnswer'] as Map;
-      final ca = caRaw is Map<String, dynamic>
-          ? caRaw
-          : caRaw.map((k, v) => MapEntry(k.toString(), v));
-      correctOptId ??= ca['optionId'] as String? ?? ca['id'] as String?;
+    // Check correctAnswer / correctOption / answer objects (OpenAPI contract)
+    final caMap = _examMap(json['correctAnswer']) ?? _examMap(qObj?['correctAnswer']);
+    if (caMap != null) {
+      correctOptId ??=
+          _examString(caMap['optionId']) ?? _examString(caMap['id']);
       correctOptText ??=
-          ca['text'] as String? ?? ca['correctAnswer'] as String?;
-      correctOptLabel ??= ca['label'] as String?;
-    } else if (json['correctAnswer'] is String) {
-      correctOptText ??= json['correctAnswer'] as String;
-    } else if (json['answer'] is String) {
-      correctOptText ??= json['answer'] as String;
+          _examString(caMap['text']) ?? _examString(caMap['correctAnswer']);
+      correctOptLabel ??= _examString(caMap['label']);
+      correctOptImageUrl ??= _examImageUrl(caMap);
     }
 
-    if (json['correctOption'] is Map) {
-      final coRaw = json['correctOption'] as Map;
-      final co = coRaw is Map<String, dynamic>
-          ? coRaw
-          : coRaw.map((k, v) => MapEntry(k.toString(), v));
-      correctOptId ??= co['id'] as String?;
-      correctOptText ??= co['text'] as String?;
-      correctOptLabel ??= co['label'] as String?;
-    } else if (json['correctOption'] is String) {
-      correctOptText ??= json['correctOption'] as String;
+    final coMap = _examMap(json['correctOption']) ?? _examMap(qObj?['correctOption']);
+    if (coMap != null) {
+      correctOptId ??=
+          _examString(coMap['id']) ?? _examString(coMap['optionId']);
+      correctOptText ??= _examString(coMap['text']);
+      correctOptLabel ??= _examString(coMap['label']);
+      correctOptImageUrl ??= _examImageUrl(coMap);
+    } else {
+      correctOptText ??=
+          _examString(json['correctOption']) ??
+          _examString(qObj?['correctOption']);
     }
 
+    final rawCorrectIds =
+        json['correctOptionIds'] ?? qObj?['correctOptionIds'];
     if (correctOptId == null &&
-        json['correctOptionIds'] is List &&
-        (json['correctOptionIds'] as List).isNotEmpty) {
-      correctOptId = (json['correctOptionIds'] as List).first?.toString();
+        rawCorrectIds is List &&
+        rawCorrectIds.isNotEmpty) {
+      correctOptId = _examString(rawCorrectIds.first);
     }
 
     // Inspect nested options array if present (in json or in qObj)
     final rawOptions = (json['options'] ?? qObj?['options']);
     if (rawOptions is List) {
       for (final opt in rawOptions) {
-        if (opt is Map) {
-          final optMap = opt is Map<String, dynamic>
-              ? opt
-              : opt.map((k, v) => MapEntry(k.toString(), v));
-          final optId = optMap['id'] as String?;
-          final optText = optMap['text'] as String?;
-          final optLabel = optMap['label'] as String?;
-          final optIsCorrect = optMap['isCorrect'] == true;
+        final optMap = _examMap(opt);
+        if (optMap != null) {
+          final optId =
+              _examString(optMap['id']) ?? _examString(optMap['optionId']);
+          final optText =
+              _examString(optMap['text']) ?? _examString(optMap['optionText']);
+          final optLabel = _examString(optMap['label']);
+          final optImageUrl = _examImageUrl(optMap);
+          final optIsCorrect =
+              _examNullableBool(
+                optMap['isCorrect'] ??
+                    optMap['correct'] ??
+                    optMap['is_correct'] ??
+                    optMap['isRight'],
+              ) ==
+              true;
 
           if (optIsCorrect || (correctOptId != null && optId == correctOptId)) {
             correctOptId ??= optId;
             correctOptText ??= optText;
             correctOptLabel ??= optLabel;
+            correctOptImageUrl ??= optImageUrl;
           }
           if (selectedOptId != null && optId == selectedOptId) {
             selectedOptText ??= optText;
             selectedOptLabel ??= optLabel;
+            selectedOptImageUrl ??= optImageUrl;
           }
         }
       }
     }
 
     // Robust evaluation of correctness across all possible API conventions
+    final gradingMap = _examMap(json['grading']);
     final dynamic rawCorrect =
         json['isCorrect'] ??
         json['wasCorrect'] ??
         json['is_correct'] ??
         json['correct'] ??
         json['isAnswerCorrect'] ??
+        saMap?['isCorrect'] ??
+        saMap?['wasCorrect'] ??
+        saMap?['is_correct'] ??
+        uaMap?['isCorrect'] ??
+        uaMap?['wasCorrect'] ??
+        uaMap?['is_correct'] ??
+        gradingMap?['isCorrect'] ??
         qObj?['isCorrect'] ??
         qObj?['wasCorrect'] ??
         qObj?['is_correct'] ??
         qObj?['correct'];
 
-    bool isCorrect = false;
-    if (rawCorrect is bool) {
-      isCorrect = rawCorrect;
-    } else if (rawCorrect is num) {
-      isCorrect = rawCorrect > 0;
-    } else if (rawCorrect is String) {
-      final s = rawCorrect.trim().toLowerCase();
-      isCorrect =
-          (s == 'true' ||
-          s == '1' ||
-          s == 'correct' ||
-          s == 'right' ||
-          s == 'passed');
-    }
+    bool? explicitCorrect = _examNullableBool(rawCorrect);
 
-    if (!isCorrect) {
+    if (explicitCorrect == null) {
       final status = (json['status'] ?? qObj?['status'])
           ?.toString()
           .toUpperCase();
       if (status == 'CORRECT' || status == 'RIGHT' || status == 'PASSED') {
-        isCorrect = true;
+        explicitCorrect = true;
+      } else if (status == 'INCORRECT' ||
+          status == 'WRONG' ||
+          status == 'FAILED') {
+        explicitCorrect = false;
       }
     }
 
-    if (!isCorrect) {
+    if (explicitCorrect == null) {
       final scoreVal =
           json['score'] ??
           json['points'] ??
           json['earnedPoints'] ??
           qObj?['score'];
-      if (scoreVal is num && scoreVal > 0) {
-        isCorrect = true;
+      if (scoreVal is num) {
+        explicitCorrect = scoreVal > 0;
       }
     }
+
+    bool isCorrect = explicitCorrect ?? false;
 
     // If selected and correct match by ID, label, or text
     if (!isCorrect) {
@@ -720,17 +821,20 @@ class ExamQuestionReviewItem {
           selectedOptId.isNotEmpty &&
           selectedOptId == correctOptId) {
         isCorrect = true;
+        explicitCorrect = true;
       } else if (selectedOptLabel != null &&
           correctOptLabel != null &&
           selectedOptLabel.isNotEmpty &&
           selectedOptLabel.toUpperCase() == correctOptLabel.toUpperCase()) {
         isCorrect = true;
+        explicitCorrect = true;
       } else if (selectedOptText != null &&
           correctOptText != null &&
           selectedOptText.trim().isNotEmpty &&
           selectedOptText.trim().toLowerCase() ==
               correctOptText.trim().toLowerCase()) {
         isCorrect = true;
+        explicitCorrect = true;
       }
     }
 
@@ -744,6 +848,7 @@ class ExamQuestionReviewItem {
       correctOptLabel = (correctOptLabel != null && correctOptLabel.isNotEmpty)
           ? correctOptLabel
           : selectedOptLabel;
+      correctOptImageUrl ??= selectedOptImageUrl;
     }
 
     final topicObj = _examMap(json['topic']) ?? _examMap(qObj?['topic']);
@@ -761,35 +866,40 @@ class ExamQuestionReviewItem {
       selectedOptionId: selectedOptId,
       selectedOptionText: selectedOptText,
       selectedOptionLabel: selectedOptLabel,
+      selectedOptionImageUrl: selectedOptImageUrl,
       correctOptionId: correctOptId,
       correctOptionText: correctOptText,
       correctOptionLabel: correctOptLabel,
+      correctOptionImageUrl: correctOptImageUrl,
       isCorrect: isCorrect,
+      gradedCorrect: explicitCorrect,
       explanation:
-          json['explanation'] as String? ?? qObj?['explanation'] as String?,
+          _examString(json['explanation']) ??
+          _examString(qObj?['explanation']),
       topicId:
-          json['topicId']?.toString() ??
-          qObj?['topicId']?.toString() ??
-          topicObj?['id']?.toString(),
+          _examString(json['topicId']) ??
+          _examString(qObj?['topicId']) ??
+          _examString(topicObj?['id']),
       topicName:
-          json['topicName']?.toString() ??
-          qObj?['topicName']?.toString() ??
-          topicObj?['name']?.toString(),
+          _examString(json['topicName']) ??
+          _examString(qObj?['topicName']) ??
+          _examString(topicObj?['name']),
       subjectId:
-          json['subjectId']?.toString() ??
-          qObj?['subjectId']?.toString() ??
-          subjectObj?['id']?.toString() ??
-          examObj?['subjectId']?.toString(),
+          _examString(json['subjectId']) ??
+          _examString(qObj?['subjectId']) ??
+          _examString(subjectObj?['id']) ??
+          _examString(examObj?['subjectId']),
       subjectName:
-          json['subjectName']?.toString() ??
-          qObj?['subjectName']?.toString() ??
-          subjectObj?['name']?.toString() ??
-          examObj?['subjectName']?.toString(),
+          _examString(json['subjectName']) ??
+          _examString(qObj?['subjectName']) ??
+          _examString(subjectObj?['name']) ??
+          _examString(examObj?['subjectName']),
       examId:
-          json['examId']?.toString() ??
-          qObj?['examId']?.toString() ??
-          examObj?['id']?.toString(),
-      examTitle: json['examTitle']?.toString() ?? examObj?['title']?.toString(),
+          _examString(json['examId']) ??
+          _examString(qObj?['examId']) ??
+          _examString(examObj?['id']),
+      examTitle:
+          _examString(json['examTitle']) ?? _examString(examObj?['title']),
       year: _examInt(json['year'] ?? qObj?['year'] ?? examObj?['year']),
       gradeLevel: _examInt(
         json['gradeLevel'] ??
@@ -851,110 +961,105 @@ class ExamResultReview {
   });
 
   factory ExamResultReview.fromJson(Map<String, dynamic> json) {
-    Map<String, dynamic> target = json;
-    if (json['data'] is Map) {
-      final m = json['data'] as Map;
-      target = m is Map<String, dynamic>
-          ? m
-          : m.map((k, v) => MapEntry(k.toString(), v));
-    } else if (json['attempt'] is Map) {
-      final m = json['attempt'] as Map;
-      target = m is Map<String, dynamic>
-          ? m
-          : m.map((k, v) => MapEntry(k.toString(), v));
-    } else if (json['result'] is Map) {
-      final m = json['result'] as Map;
-      target = m is Map<String, dynamic>
-          ? m
-          : m.map((k, v) => MapEntry(k.toString(), v));
+    final target =
+        _examMap(json['data']) ??
+        _examMap(json['attempt']) ??
+        _examMap(json['result']) ??
+        json;
+
+    List<dynamic> rawQuestions = const [];
+    final listCandidates = <dynamic>[
+      target['questions'],
+      target['questionBreakdown'],
+      target['breakdown'],
+      target['answers'],
+      target['results'],
+      target['review'],
+      target['items'],
+      target['gradedAnswers'],
+      json['questions'],
+      json['questionBreakdown'],
+      json['answers'],
+      json['results'],
+      json['review'],
+    ];
+    for (final candidate in listCandidates) {
+      if (candidate is List && candidate.isNotEmpty) {
+        rawQuestions = candidate;
+        break;
+      }
     }
 
-    final rawQuestions =
-        (target['questions'] ??
-                target['questionBreakdown'] ??
-                target['breakdown'] ??
-                target['answers'] ??
-                target['results'] ??
-                target['review'] ??
-                target['items'] ??
-                target['gradedAnswers'] ??
-                json['questions'] ??
-                json['results'] ??
-                json['review'])
-            as List<dynamic>? ??
-        [];
-
     final parsedQuestions = rawQuestions
-        .whereType<Map>()
-        .map(
-          (q) => ExamQuestionReviewItem.fromJson(
-            q is Map<String, dynamic>
-                ? q
-                : q.map((k, v) => MapEntry(k.toString(), v)),
-          ),
-        )
+        .map(_examMap)
+        .whereType<Map<String, dynamic>>()
+        .map(ExamQuestionReviewItem.fromJson)
         .toList();
 
-    final examMap = target['exam'] is Map
-        ? target['exam'] as Map
-        : (json['exam'] is Map ? json['exam'] as Map : null);
-    final subjectMap = examMap?['subject'] is Map
-        ? examMap!['subject'] as Map
-        : null;
+    final examMap = _examMap(target['exam']) ?? _examMap(json['exam']);
+    final subjectMap = _examMap(examMap?['subject']);
 
     final examId =
-        target['examId'] as String? ??
-        examMap?['id'] as String? ??
-        json['examId'] as String?;
+        _examString(target['examId']) ??
+        _examString(examMap?['id']) ??
+        _examString(json['examId']);
 
     final examTitle =
-        target['examTitle'] as String? ??
-        target['title'] as String? ??
-        examMap?['title'] as String? ??
-        json['title'] as String?;
+        _examString(target['examTitle']) ??
+        _examString(target['title']) ??
+        _examString(examMap?['title']) ??
+        _examString(json['title']);
 
     final category =
-        target['category'] as String? ??
-        (target['subject'] is String ? target['subject'] as String : null) ??
-        subjectMap?['name'] as String? ??
-        json['category'] as String?;
+        _examString(target['category']) ??
+        _examString(target['subject']) ??
+        _examString(subjectMap?['name']) ??
+        _examString(json['category']);
 
     final correctAnswers =
-        target['correctAnswers'] as int? ?? json['correctAnswers'] as int?;
+        _examInt(target['correctAnswers']) ?? _examInt(json['correctAnswers']);
     final incorrectAnswers =
-        target['incorrectAnswers'] as int? ?? json['incorrectAnswers'] as int?;
-    final maxScore = target['maxScore'] as int? ?? json['maxScore'] as int?;
+        _examInt(target['incorrectAnswers']) ??
+        _examInt(json['incorrectAnswers']);
+    final maxScore = _examInt(target['maxScore']) ?? _examInt(json['maxScore']);
 
-    final score = target['score'] as int? ?? correctAnswers ?? 0;
+    final score =
+        _examInt(target['score']) ??
+        _examInt(json['score']) ??
+        correctAnswers ??
+        0;
 
     final totalQuestions =
-        target['totalQuestions'] as int? ??
+        _examInt(target['totalQuestions']) ??
+        _examInt(json['totalQuestions']) ??
         maxScore ??
         (parsedQuestions.isNotEmpty ? parsedQuestions.length : 0);
 
     double accuracy =
-        (target['accuracy'] as num?)?.toDouble() ??
-        (target['accuracyPercentage'] as num?)?.toDouble() ??
-        (json['accuracy'] as num?)?.toDouble() ??
-        (json['accuracyPercentage'] as num?)?.toDouble() ??
+        _examDouble(target['accuracy']) ??
+        _examDouble(target['accuracyPercentage']) ??
+        _examDouble(json['accuracy']) ??
+        _examDouble(json['accuracyPercentage']) ??
         0.0;
     if (accuracy == 0.0 && totalQuestions > 0 && score > 0) {
       accuracy = (score / totalQuestions) * 100.0;
     }
 
-    final passed = target['passed'] as bool? ?? json['passed'] as bool?;
+    final passed =
+        _examNullableBool(target['passed']) ??
+        _examNullableBool(json['passed']);
 
-    final startedAt = target['startedAt'] != null
-        ? DateTime.tryParse(target['startedAt'] as String)
-        : (json['startedAt'] != null
-              ? DateTime.tryParse(json['startedAt'] as String)
-              : null);
+    final startedAtStr =
+        _examString(target['startedAt']) ?? _examString(json['startedAt']);
+    final startedAt = startedAtStr != null
+        ? DateTime.tryParse(startedAtStr)
+        : null;
 
-    final submittedAt = target['submittedAt'] != null
-        ? DateTime.tryParse(target['submittedAt'] as String)
-        : (json['submittedAt'] != null
-              ? DateTime.tryParse(json['submittedAt'] as String)
-              : null);
+    final submittedAtStr =
+        _examString(target['submittedAt']) ?? _examString(json['submittedAt']);
+    final submittedAt = submittedAtStr != null
+        ? DateTime.tryParse(submittedAtStr)
+        : null;
 
     final examObj = _examMap(target['exam']) ?? _examMap(json['exam']);
     final subjectObj =
@@ -963,27 +1068,30 @@ class ExamResultReview {
         _examMap(examObj?['subject']);
     final topicObj = _examMap(target['topic']) ?? _examMap(json['topic']);
 
-    final rawSubjectStr = target['subject'] is String
-        ? target['subject'] as String
-        : (target['subjectName']?.toString() ??
-              subjectObj?['name']?.toString());
+    final rawSubjectStr =
+        _examString(target['subject']) ??
+        _examString(target['subjectName']) ??
+        _examString(subjectObj?['name']);
 
     return ExamResultReview(
       attemptId:
-          target['attemptId'] as String? ??
-          target['id'] as String? ??
-          json['attemptId'] as String? ??
+          _examString(target['attemptId']) ??
+          _examString(target['id']) ??
+          _examString(json['attemptId']) ??
           '',
       examId: examId,
-      examTitle: examTitle ?? examObj?['title']?.toString(),
+      examTitle: examTitle ?? _examString(examObj?['title']),
       category: category ?? rawSubjectStr,
       score: score,
       totalQuestions: totalQuestions,
       accuracy: accuracy,
-      timeSpentSeconds: target['timeSpentSeconds'] as int? ?? 0,
+      timeSpentSeconds:
+          _examInt(target['timeSpentSeconds']) ??
+          _examInt(json['timeSpentSeconds']) ??
+          0,
       totalDurationSeconds:
-          target['totalDurationSeconds'] as int? ??
-          target['durationSeconds'] as int?,
+          _examInt(target['totalDurationSeconds']) ??
+          _examInt(target['durationSeconds']),
       passed: passed,
       correctAnswers: correctAnswers,
       incorrectAnswers: incorrectAnswers,
@@ -992,17 +1100,17 @@ class ExamResultReview {
       submittedAt: submittedAt,
       questions: parsedQuestions,
       subjectId:
-          target['subjectId']?.toString() ??
-          subjectObj?['id']?.toString() ??
-          examObj?['subjectId']?.toString(),
+          _examString(target['subjectId']) ??
+          _examString(subjectObj?['id']) ??
+          _examString(examObj?['subjectId']),
       subjectName: rawSubjectStr,
       year: _examInt(target['year'] ?? examObj?['year']),
       gradeLevel: _examInt(
         target['gradeLevel'] ?? target['grade'] ?? examObj?['gradeLevel'],
       ),
-      topicId: target['topicId']?.toString() ?? topicObj?['id']?.toString(),
+      topicId: _examString(target['topicId']) ?? _examString(topicObj?['id']),
       topicName:
-          target['topicName']?.toString() ?? topicObj?['name']?.toString(),
+          _examString(target['topicName']) ?? _examString(topicObj?['name']),
     );
   }
 

@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
-import '../../../core/constants/asset_constants.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
@@ -86,28 +85,41 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
 
   // TEMP IMAGE DIAGNOSTIC START
   // Read-only scan + shortcut button; remove this block, the scan call, and the
-  // AppBar action after image questions have been verified.
+  // AppBar action after question and option images have been verified.
   List<int> _debugImageQuestionIndices = const [];
   int _debugImageCursor = 0;
 
   void _debugScanImageQuestions(List<ExamQuestion> questions) {
     final indices = <int>[];
+    var questionImageCount = 0;
+    var optionImageCount = 0;
     for (var i = 0; i < questions.length; i++) {
-      final url = questions[i].imageUrl?.trim() ?? '';
-      if (url.isNotEmpty) indices.add(i);
+      final question = questions[i];
+      final questionUrl = question.imageUrl?.trim() ?? '';
+      final optionUrls = <String>[];
+      for (var o = 0; o < question.options.length; o++) {
+        final optionUrl = question.options[o].imageUrl?.trim() ?? '';
+        if (optionUrl.isNotEmpty) {
+          optionImageCount++;
+          optionUrls.add('option#${o + 1}=$optionUrl');
+        }
+      }
+      if (questionUrl.isNotEmpty) questionImageCount++;
+      if (questionUrl.isEmpty && optionUrls.isEmpty) continue;
+
+      indices.add(i);
+      debugPrint(
+        '🖼️ [IMAGE SCAN] #${i + 1} id=${question.id} '
+        'question=${questionUrl.isEmpty ? '-' : questionUrl}'
+        '${optionUrls.isEmpty ? '' : ' ${optionUrls.join(' ')}'}',
+      );
     }
     _debugImageQuestionIndices = indices;
     _debugImageCursor = 0;
     debugPrint(
-      '🖼️ [IMAGE SCAN] Found ${indices.length} question(s) with imageUrl.',
+      '🖼️ [IMAGE SCAN] Found ${indices.length} question(s) with images '
+      '($questionImageCount question, $optionImageCount option).',
     );
-    for (final index in indices) {
-      final question = questions[index];
-      debugPrint(
-        '🖼️ [IMAGE SCAN] #${index + 1} id=${question.id} '
-        'url=${question.imageUrl}',
-      );
-    }
   }
 
   void _debugJumpToNextImageQuestion() {
@@ -400,14 +412,14 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           children: [
             Container(
               padding: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                color: Color(0xFFEFF6FF),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E5BB0).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 Icons.pause_circle_filled_rounded,
-                color: Color(0xFF2563EB),
-                size: 26,
+                color: Color(0xFF1E5BB0),
+                size: 22,
               ),
             ),
             const SizedBox(width: 12),
@@ -440,41 +452,43 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               _confirmSubmit();
             },
             style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Color(0xFFCBD5E1)),
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.textPrimary,
+              side: const BorderSide(color: Color(0xFFCBD5E1), width: 1.4),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             ),
-            child: Text(
+            child: const Text(
               'Submit Now',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
               ),
             ),
           ),
-          ElevatedButton(
+          OutlinedButton(
             onPressed: () async {
               Navigator.of(dialogCtx).pop();
               await _resumeAttempt();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              elevation: 0,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF1E5BB0),
+              side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             ),
-            child: Text(
+            child: const Text(
               'Resume Exam',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
               ),
             ),
           ),
@@ -511,13 +525,39 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     final shouldSubmit = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Submit exam?',
-          style: const TextStyle(
-            fontFamily: AppTypography.fontFamilyPoppins,
-            fontWeight: FontWeight.w700,
-          ),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.orange500.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.task_alt_rounded,
+                color: AppColors.orange500,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Submit Exam?',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyPoppins,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.headlineDark,
+                ),
+              ),
+            ),
+          ],
         ),
         content: Text(
           unanswered > 0
@@ -527,30 +567,49 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
             height: 1.5,
-            color: Color(0xFF64748B),
+            color: AppColors.textSecondary,
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(
-              'Keep working',
-              style: const TextStyle(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF1E5BB0),
+              side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            ),
+            child: const Text(
+              'Keep Working',
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
-                color: Color(0xFF64748B),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFF97316),
+              backgroundColor: AppColors.orange500,
               foregroundColor: Colors.white,
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            ),
+            child: const Text(
+              'Submit',
+              style: TextStyle(
+                fontFamily: AppTypography.fontFamilyOpenSans,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            child: const Text('Submit'),
           ),
         ],
       ),
@@ -638,18 +697,20 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF1E5BB0),
+              side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
-            child: Text(
+            child: const Text(
               'Stay',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
@@ -662,14 +723,14 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               backgroundColor: AppColors.orange500,
               foregroundColor: Colors.white,
               elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
-            child: Text(
+            child: const Text(
               'Leave',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -827,11 +888,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             ? Center(
                 child: Transform.translate(
                   offset: const Offset(0, -75),
-                  child: const DotLottieLoadingWidget(
-                    assetPath: AssetConstants.loadingAnimation1,
-                    color: AppColors.orange500,
-                    size: 200,
-                  ),
+                  child: const DotLottieLoadingWidget(),
                 ),
               )
             : _errorMessage != null && _attempt == null
@@ -881,7 +938,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         if (_debugImageQuestionIndices.isNotEmpty)
           Tooltip(
             message:
-                'Jump to next image question '
+                'Jump to next question with an image '
                 '(${_debugImageQuestionIndices.length} found)',
             child: TextButton.icon(
               onPressed: _debugJumpToNextImageQuestion,
@@ -934,13 +991,21 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
             ),
             const SizedBox(height: 20),
-            ElevatedButton.icon(
+            OutlinedButton.icon(
               onPressed: _startOrResumeAttempt,
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Try Again'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.brandPrimary,
-                foregroundColor: Colors.white,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF1E5BB0),
+                side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
               ),
             ),
           ],
@@ -1353,41 +1418,34 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   /// Action pill: displays "Pause" when in progress, "Resume" when paused
   Widget _buildPausePill() {
     final isPaused = _isPaused;
-    final color = isPaused ? const Color(0xFF16A34A) : const Color(0xFF2563EB);
-    final icon = isPaused ? Icons.play_arrow_rounded : Icons.pause;
+    final color = isPaused ? const Color(0xFF16A34A) : const Color(0xFF1E5BB0);
+    final icon = isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded;
     final text = isPaused ? 'Resume' : 'Pause';
 
     return Material(
-      color: Colors.transparent,
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: isPaused ? _resumeAttempt : _togglePause,
         borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: color,
             borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color, width: 1.4),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 18,
-                height: 18,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                ),
-                child: Icon(icon, size: isPaused ? 14 : 12, color: color),
-              ),
-              const SizedBox(width: 8),
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 6),
               Text(
                 text,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: color,
                 ),
               ),
             ],
@@ -1550,6 +1608,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     required VoidCallback? onTap,
   }) {
     final label = option.label ?? fallbackLabel;
+    final resolvedImg = _resolveImageUrl(option.imageUrl);
+    final hasText = option.text.trim().isNotEmpty;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1596,17 +1656,30 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(
-                  option.text,
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 14.5,
-                    height: 1.4,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? const Color(0xFF1E293B)
-                        : const Color(0xFF334155),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (hasText)
+                      Text(
+                        option.text,
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 14.5,
+                          height: 1.4,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isSelected
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFF334155),
+                        ),
+                      ),
+                    if (resolvedImg != null) ...[
+                      if (hasText) const SizedBox(height: 10),
+                      _buildOptionImage(resolvedImg),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(width: 12),
@@ -1629,6 +1702,64 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                     : null,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOptionImage(String imageUrl) {
+    return GestureDetector(
+      onTap: () => _showImageZoom(context, imageUrl),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(maxHeight: 160),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Image.network(
+            imageUrl,
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return Container(
+                height: 100,
+                alignment: Alignment.center,
+                child: const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) => Container(
+              height: 64,
+              alignment: Alignment.center,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.broken_image_outlined,
+                    size: 18,
+                    color: Color(0xFF94A3B8),
+                  ),
+                  SizedBox(width: 6),
+                  Text(
+                    'Image unavailable',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
