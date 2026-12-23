@@ -66,6 +66,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
   @override
   void initState() {
     super.initState();
+    NationalExamService.examStateVersion.addListener(_onExamStateChanged);
     if (widget.initialDashboardData != null) {
       _dashboardData = widget.initialDashboardData;
       _isLoading = false;
@@ -79,13 +80,22 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
 
   @override
   void dispose() {
+    NationalExamService.examStateVersion.removeListener(_onExamStateChanged);
     _dashboardSubscription?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
 
+  void _onExamStateChanged() {
+    if (!mounted || widget.initialDashboardData != null) return;
+    _loadDashboardWithCache(isPullToRefresh: true, silentRefresh: true);
+  }
+
   /// Loads dashboard data using the centralized CacheManager via NationalExamService.
-  Future<void> _loadDashboardWithCache({bool isPullToRefresh = false}) {
+  Future<void> _loadDashboardWithCache({
+    bool isPullToRefresh = false,
+    bool silentRefresh = false,
+  }) {
     final completer = Completer<void>();
 
     if (_dashboardData == null && !isPullToRefresh) {
@@ -100,6 +110,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
         .watchDashboard(
           forceRefresh: isPullToRefresh,
           expectedGradeLevel: _authenticatedGradeLevel(),
+          expectedStream: _authenticatedStream(),
         )
         .listen(
           (response) {
@@ -138,7 +149,9 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
             });
             _showWelcomeSnackbarOnce();
 
-            if (response.backgroundError != null && isPullToRefresh) {
+            if (response.backgroundError != null &&
+                isPullToRefresh &&
+                !silentRefresh) {
               AppSnackBar.showError(
                 context,
                 'Could not refresh live exam data. Showing cached offline data.',
@@ -158,7 +171,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
               return;
             }
             final errorMsg = e.toString().replaceFirst('Exception: ', '');
-            if (isPullToRefresh) {
+            if (isPullToRefresh && !silentRefresh) {
               AppSnackBar.showError(
                 context,
                 'Could not refresh live exam data. Showing cached offline data.',
@@ -207,6 +220,18 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
       final state = context.read<AuthBloc>().state;
       if (state is AuthAuthenticated) {
         return state.user.gradeLevel?.numericValue;
+      }
+    } catch (_) {
+      // Widget tests and preview screens may not provide an AuthBloc.
+    }
+    return null;
+  }
+
+  String? _authenticatedStream() {
+    try {
+      final state = context.read<AuthBloc>().state;
+      if (state is AuthAuthenticated) {
+        return state.user.academicStream?.name.toUpperCase();
       }
     } catch (_) {
       // Widget tests and preview screens may not provide an AuthBloc.
@@ -385,7 +410,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                                     fontWeight: FontWeight.w600,
                                     color: _textPrimary,
                                     letterSpacing: -0.2,
-                                  ),
+                                  ).responsive(context),
                                 ),
                                 Text(
                                   '${_dashboardData?.subjects.length ?? _displaySubjects.length} Subjects',
@@ -395,7 +420,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w500,
                                     color: Color(0xFF2563EB),
-                                  ),
+                                  ).responsive(context),
                                 ),
                               ],
                             ),
@@ -585,7 +610,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
   /// App Bar without back button (locked exam root dashboard)
   Widget _buildCustomAppBar(BuildContext context) {
     return GradeExamAppBar(
-      title: 'Exam Simulator',
+      title: 'Exams',
       showBackButton: false, // Back button removed per team lead requirement
       onBookmarkPressed: () {
         context.push(RouteNames.bookmarks);
@@ -863,15 +888,42 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
     );
   }
 
-  void _openBannerExam(BannerExamInfo banner, String title) {
+  String? _resolveBannerSubjectId(BannerExamInfo banner) {
+    final subjects = _dashboardData?.subjects ?? const [];
+    final targetName = banner.subjectName.trim().toLowerCase();
+    if (targetName.isEmpty) return null;
+    for (final s in subjects) {
+      if (s.name.trim().toLowerCase() == targetName && s.id.isNotEmpty) {
+        return s.id;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openBannerExam(BannerExamInfo banner, String title) async {
+    final resolvedSubjectId = _resolveBannerSubjectId(banner);
+    final gradeLevel = _dashboardData?.student.gradeLevel;
+    final extraParams =
+        '${resolvedSubjectId != null ? '&subjectId=${Uri.encodeComponent(resolvedSubjectId)}' : ''}'
+        '${banner.subjectName.isNotEmpty ? '&subjectName=${Uri.encodeComponent(banner.subjectName)}' : ''}'
+        '${gradeLevel != null && gradeLevel > 0 ? '&gradeLevel=$gradeLevel' : ''}';
+
     if (banner.status?.toUpperCase() == 'SUBMITTED' &&
         banner.attemptId != null &&
         banner.attemptId!.isNotEmpty) {
-      context.push(
+      await context.push(
         '${RouteNames.nationalExamResult}'
         '?attemptId=${Uri.encodeComponent(banner.attemptId!)}'
-        '&title=${Uri.encodeComponent(title)}',
+        '&title=${Uri.encodeComponent(title)}'
+        '${banner.examId != null && banner.examId!.isNotEmpty ? '&examId=${Uri.encodeComponent(banner.examId!)}' : ''}'
+        '$extraParams',
       );
+      if (mounted && widget.initialDashboardData == null) {
+        await _loadDashboardWithCache(
+          isPullToRefresh: true,
+          silentRefresh: true,
+        );
+      }
       return;
     }
 
@@ -883,11 +935,15 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
       return;
     }
 
-    context.push(
+    await context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(banner.examId!)}'
-      '&title=${Uri.encodeComponent(title)}',
+      '&title=${Uri.encodeComponent(title)}'
+      '$extraParams',
     );
+    if (mounted && widget.initialDashboardData == null) {
+      await _loadDashboardWithCache(isPullToRefresh: true, silentRefresh: true);
+    }
   }
 
   /// Individual Subject Card matching Figma reference exactly
@@ -907,7 +963,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
       ),
       padding: const EdgeInsets.all(14),
       child: InkWell(
-        onTap: () {
+        onTap: () async {
           final encodedSubject = Uri.encodeComponent(subject.title);
           final encodedSubtitle = Uri.encodeComponent(
             subject.subtitle.isNotEmpty
@@ -918,13 +974,18 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
               ? '&subjectId=${subject.subjectId}'
               : '';
           final gradeLevel = _dashboardData?.student.gradeLevel;
-          final gradeParam =
-              (gradeLevel != null && gradeLevel > 0)
+          final gradeParam = (gradeLevel != null && gradeLevel > 0)
               ? '&gradeLevel=$gradeLevel'
               : '';
-          context.push(
+          await context.push(
             '${RouteNames.subjectExams}?subject=$encodedSubject&subtitle=$encodedSubtitle$subjectIdParam$gradeParam',
           );
+          if (mounted && widget.initialDashboardData == null) {
+            await _loadDashboardWithCache(
+              isPullToRefresh: true,
+              silentRefresh: true,
+            );
+          }
         },
         borderRadius: BorderRadius.circular(12),
         child: Column(
@@ -1103,7 +1164,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Failed to load Exam Simulator',
+              'Failed to load Exams',
               style: const TextStyle(
                 fontFamily: AppTypography.fontFamilyPoppins,
                 fontSize: 16,

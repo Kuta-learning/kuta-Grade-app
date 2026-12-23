@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -7,6 +8,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/rive_loading_widget.dart';
+import '../../authentication/bloc/auth_bloc.dart';
 import '../models/bookmark_model.dart';
 import '../models/national_exam_models.dart';
 import '../services/bookmark_service.dart';
@@ -18,8 +20,9 @@ import '../widgets/grade_screen_shell.dart';
 /// and silently revalidate in the background without requiring manual pull-to-refresh.
 class BookmarksScreen extends StatefulWidget {
   final BookmarkService? service;
+  final NationalExamService? examService;
 
-  const BookmarksScreen({super.key, this.service});
+  const BookmarksScreen({super.key, this.service, this.examService});
 
   @override
   State<BookmarksScreen> createState() => _BookmarksScreenState();
@@ -38,14 +41,29 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   void initState() {
     super.initState();
     _service = widget.service ?? BookmarkService();
-    _examService = NationalExamService();
+    _examService = widget.examService ?? NationalExamService();
+    NationalExamService.examStateVersion.addListener(_onExamStateChanged);
+    BookmarkService.bookmarkStateVersion.addListener(_onBookmarkStateChanged);
     _listenToBookmarks();
   }
 
-  void _listenToBookmarks() {
+  void _onExamStateChanged() {
+    if (!mounted || _bookmarks.isEmpty) return;
+    _loadExamStatuses(_bookmarks);
+  }
+
+  void _onBookmarkStateChanged() {
+    if (!mounted) return;
+    _listenToBookmarks(forceRefresh: true);
+  }
+
+  void _listenToBookmarks({bool forceRefresh = false}) {
     _subscription?.cancel();
     _subscription = _service
-        .streamBookmarks(maxStale: const Duration(minutes: 1))
+        .streamBookmarks(
+          maxStale: const Duration(minutes: 1),
+          forceRefresh: forceRefresh,
+        )
         .listen(
           (response) {
             if (!mounted) return;
@@ -106,6 +124,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
   @override
   void dispose() {
+    NationalExamService.examStateVersion.removeListener(_onExamStateChanged);
+    BookmarkService.bookmarkStateVersion.removeListener(
+      _onBookmarkStateChanged,
+    );
     _subscription?.cancel();
     super.dispose();
   }
@@ -118,7 +140,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     });
 
     try {
-      await _service.deleteBookmark(item.id);
+      await _service.deleteBookmark(item.id, type: item.type);
       if (mounted) {
         AppSnackBar.showSuccess(context, 'Bookmark removed');
       }
@@ -174,6 +196,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
     if (!mounted) return;
 
+    final subjectId =
+        paper?.subjectId ??
+        item.subjectId ??
+        item.metadata?['subjectId']?.toString();
+    final subjectName = paper?.subjectName ?? _resolveSubjectBadge(item);
+    final gradeLevel = paper?.gradeLevel ?? _authenticatedGradeLevel();
+    final extraParams =
+        '${subjectId != null && subjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(subjectId)}' : ''}'
+        '${subjectName.isNotEmpty ? '&subjectName=${Uri.encodeComponent(subjectName)}' : ''}'
+        '${gradeLevel != null && gradeLevel > 0 ? '&gradeLevel=$gradeLevel' : ''}';
+
     if (paper != null &&
         paper.userStatus == ExamUserStatus.submitted &&
         paper.attemptId != null &&
@@ -181,7 +214,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       await context.push(
         '${RouteNames.nationalExamResult}'
         '?attemptId=${Uri.encodeComponent(paper.attemptId!)}'
-        '&title=${Uri.encodeComponent(paper.title.isNotEmpty ? paper.title : item.title)}',
+        '&title=${Uri.encodeComponent(paper.title.isNotEmpty ? paper.title : item.title)}'
+        '&examId=${Uri.encodeComponent(paper.id)}'
+        '$extraParams',
       );
       if (mounted) _loadExamStatuses(_bookmarks);
       return;
@@ -190,9 +225,37 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     await context.push(
       '${RouteNames.nationalExamAttempt}'
       '?examId=${Uri.encodeComponent(item.itemId)}'
-      '&title=${Uri.encodeComponent(paper?.title.isNotEmpty == true ? paper!.title : item.title)}',
+      '&title=${Uri.encodeComponent(paper?.title.isNotEmpty == true ? paper!.title : item.title)}'
+      '$extraParams',
     );
     if (mounted) _loadExamStatuses(_bookmarks);
+  }
+
+  int? _authenticatedGradeLevel() {
+    try {
+      final state = context.read<AuthBloc>().state;
+      if (state is AuthAuthenticated) {
+        return state.user.gradeLevel?.numericValue;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  String _resolveStreamHeader() {
+    try {
+      final state = context.read<AuthBloc>().state;
+      if (state is AuthAuthenticated) {
+        final grade = state.user.gradeLevel?.numericValue;
+        final stream = state.user.academicStream;
+        if (grade == 12 && stream != null) {
+          return '${stream.displayName.toUpperCase()} STREAM';
+        }
+        if (grade != null && grade > 0) {
+          return 'GRADE $grade';
+        }
+      }
+    } catch (_) {}
+    return 'SAVED COLLECTION';
   }
 
   String _resolveSubjectBadge(BookmarkItem item) {
@@ -285,7 +348,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Widget build(BuildContext context) {
     return GradeScreenShell(
       title: 'Bookmarks',
-      streamTitle: 'NATURAL SCIENCE STREAM',
+      streamTitle: _resolveStreamHeader(),
       subtitle: 'Saved Exam Papers & Important Questions',
       showBottomNav: false,
       selectedNavIndex: 0,
@@ -411,157 +474,169 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       );
     }
 
-    return ListView.builder(
-      physics: const ClampingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 108),
-      itemCount: _bookmarks.length,
-      itemBuilder: (context, index) {
-        final item = _bookmarks[index];
-        final badge = _resolveSubjectBadge(item);
-        final meta = _formatMeta(item);
-        final actionLabel = _resolveActionLabel(item);
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceWhite,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.containerHigh, width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Row: Subject/Type Badge & Bookmark Icon
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryContainer,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        badge,
-                        style: const TextStyle(
-                          fontFamily: AppTypography.fontFamilyOpenSans,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.brandPrimary,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.bookmark_rounded,
-                        color: AppColors.orange500,
-                        size: 22,
-                      ),
-                      tooltip: 'Remove bookmark',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () => _removeBookmark(item, index),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-
-                // Title
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 12),
-
-                // Bottom Row: Metadata & Action Button
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.access_time_rounded,
-                            size: 13.5,
-                            color: AppColors.brandBlue,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              meta,
-                              style: const TextStyle(
-                                fontFamily: AppTypography.fontFamilyOpenSans,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    InkWell(
-                      onTap: () => _navigateToItem(item),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: actionLabel == 'Review'
-                              ? AppColors.borderVariant
-                              : actionLabel == 'Resume'
-                              ? AppColors.brandBlue
-                              : AppColors.orange500,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          actionLabel,
-                          style: TextStyle(
-                            fontFamily: AppTypography.fontFamilyOpenSans,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: actionLabel == 'Review'
-                                ? AppColors.headlineDark
-                                : Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
+    return RefreshIndicator(
+      color: AppColors.brandPrimary,
+      onRefresh: () async {
+        _listenToBookmarks(forceRefresh: true);
       },
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 108),
+        itemCount: _bookmarks.length,
+        itemBuilder: (context, index) {
+          final item = _bookmarks[index];
+          final badge = _resolveSubjectBadge(item);
+          final meta = _formatMeta(item);
+          final actionLabel = _resolveActionLabel(item);
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceWhite,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.containerHigh, width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top Row: Subject/Type Badge & Bookmark Icon
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryContainer,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.brandPrimary,
+                            ).responsive(context),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.bookmark_rounded,
+                          color: AppColors.orange500,
+                          size: 22,
+                        ),
+                        tooltip: 'Remove bookmark',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () => _removeBookmark(item, index),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Title
+                  Text(
+                    item.title,
+                    style: const TextStyle(
+                      fontFamily: AppTypography.fontFamilyPoppins,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ).responsive(context),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Bottom Row: Metadata & Action Button
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.access_time_rounded,
+                              size: 13.5,
+                              color: AppColors.brandBlue,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                meta,
+                                style: const TextStyle(
+                                  fontFamily: AppTypography.fontFamilyOpenSans,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textSecondary,
+                                ).responsive(context),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      InkWell(
+                        onTap: () => _navigateToItem(item),
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: actionLabel == 'Review'
+                                ? AppColors.borderVariant
+                                : actionLabel == 'Resume'
+                                ? AppColors.brandBlue
+                                : AppColors.orange500,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            actionLabel,
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: actionLabel == 'Review'
+                                  ? AppColors.headlineDark
+                                  : Colors.white,
+                            ).responsive(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

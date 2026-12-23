@@ -143,8 +143,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           examId: q.examId ?? review.examId,
           examTitle: q.examTitle ?? review.examTitle,
           year: q.year ?? review.year,
-          gradeLevel:
-              q.gradeLevel ?? review.gradeLevel ?? widget.gradeLevel,
+          gradeLevel: q.gradeLevel ?? review.gradeLevel ?? widget.gradeLevel,
         ),
       );
     }
@@ -479,9 +478,9 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                       onPressed: _isRetaking
                           ? null
                           : () => _handleRetake(
-                                effectiveExamId,
-                                result.examTitle ?? widget.title,
-                              ),
+                              effectiveExamId,
+                              result.examTitle ?? widget.title,
+                            ),
                       icon: _isRetaking
                           ? const SizedBox(
                               width: 18,
@@ -734,7 +733,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                     fontWeight: FontWeight.w800,
                     color: AppColors.headlineDark,
                     height: 1.25,
-                  ),
+                  ).responsive(context),
                 ),
               ),
               const SizedBox(width: 8),
@@ -774,50 +773,36 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           ),
           const SizedBox(height: 8),
 
-          // Submitted label
-          Row(
+          // Submitted label (wraps cleanly on compact phones / 2x text scale)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 2,
             children: [
               const Icon(
                 Icons.access_time_rounded,
                 size: 13,
                 color: AppColors.textSecondary,
               ),
-              const SizedBox(width: 4),
               Text(
                 submittedLabel,
                 style: const TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 12,
                   color: AppColors.textSecondary,
-                ),
+                ).responsive(context),
               ),
-              if (durationLabel != null) ...[
-                const Text(
-                  ' • ',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                Text(
-                  'Duration: $spentLabel / $durationLabel',
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ] else ...[
-                const Text(
-                  ' • ',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                Text(
-                  'Time spent: $spentLabel',
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+              Text('•', style: const TextStyle(color: AppColors.textSecondary)),
+              Text(
+                durationLabel != null
+                    ? 'Duration: $spentLabel / $durationLabel'
+                    : 'Time spent: $spentLabel',
+                style: const TextStyle(
+                  fontFamily: AppTypography.fontFamilyOpenSans,
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ).responsive(context),
+              ),
             ],
           ),
         ],

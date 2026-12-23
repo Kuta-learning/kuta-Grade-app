@@ -79,7 +79,7 @@ class _FakeBookmarkService extends BookmarkService {
   }
 
   @override
-  Future<void> deleteBookmark(String bookmarkId) async {
+  Future<void> deleteBookmark(String bookmarkId, {String? type}) async {
     deleteCalled = true;
     mockBookmarks = mockBookmarks.where((b) => b.id != bookmarkId).toList();
   }

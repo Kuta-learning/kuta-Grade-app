@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../../../core/cache/cache_manager.dart';
 import '../../../core/cache/cache_response.dart';
 import '../../../core/network/api_client.dart';
@@ -18,9 +19,31 @@ class BookmarkService {
   final ApiClient _apiClient;
   final CacheManager _cacheManager;
 
+  static const List<String> _knownBookmarkTypes = [
+    'EXAM_QUESTION',
+    'NOTE_CHAPTER',
+    'COURSE_LESSON',
+    'QUIZ_QUESTION',
+  ];
+
+  /// Notifies mounted bookmark consumers when any bookmark is toggled/deleted.
+  static final ValueNotifier<int> bookmarkStateVersion = ValueNotifier<int>(0);
+
   BookmarkService({ApiClient? apiClient, CacheManager? cacheManager})
     : _apiClient = apiClient ?? ApiClient(),
       _cacheManager = cacheManager ?? CacheManager.instance;
+
+  Future<void> _invalidateBookmarkCaches([String? type]) async {
+    await _cacheManager.invalidate(StorageKeys.bookmarksCache);
+    if (type != null && type.isNotEmpty) {
+      await _cacheManager.invalidate('${StorageKeys.bookmarksCache}_$type');
+    } else {
+      for (final t in _knownBookmarkTypes) {
+        await _cacheManager.invalidate('${StorageKeys.bookmarksCache}_$t');
+      }
+    }
+    bookmarkStateVersion.value++;
+  }
 
   /// Fetches bookmarks from the live REST API.
   Future<List<BookmarkItem>> getBookmarks({
@@ -120,10 +143,7 @@ class BookmarkService {
         final toggleResult = BookmarkToggleResponse.fromJson(responseMap);
 
         // Invalidate bookmark caches so subsequent reads or screens fetch fresh data
-        await _cacheManager.invalidate(StorageKeys.bookmarksCache);
-        if (type.isNotEmpty) {
-          await _cacheManager.invalidate('${StorageKeys.bookmarksCache}_$type');
-        }
+        await _invalidateBookmarkCaches(type);
 
         return toggleResult;
       }
@@ -166,10 +186,10 @@ class BookmarkService {
   }
 
   /// Deletes a bookmark using its bookmark ID.
-  Future<void> deleteBookmark(String bookmarkId) async {
+  Future<void> deleteBookmark(String bookmarkId, {String? type}) async {
     try {
       await _apiClient.client.delete(ApiEndpoints.bookmarkById(bookmarkId));
-      await _cacheManager.invalidate(StorageKeys.bookmarksCache);
+      await _invalidateBookmarkCaches(type);
     } on DioException catch (dioErr) {
       final serverMsg = dioErr.response?.data is Map
           ? (dioErr.response!.data as Map)['message']

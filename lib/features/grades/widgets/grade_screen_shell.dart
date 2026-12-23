@@ -91,28 +91,6 @@ class GradeExamAppBar extends StatelessWidget implements PreferredSizeWidget {
               },
             ),
             const SizedBox(width: 4),
-            IconButton(
-              icon: Container(
-                width: 32,
-                height: 32,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.secondAccent,
-                ),
-                child: const Icon(Icons.person, color: Colors.white, size: 20),
-              ),
-              splashRadius: 22,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-              tooltip: 'My Profile',
-              onPressed: () {
-                if (onProfilePressed != null) {
-                  onProfilePressed!();
-                } else {
-                  context.go(RouteNames.profile);
-                }
-              },
-            ),
           ],
         ],
       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -77,6 +78,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   bool _isFilteringQuestions = false;
   String? _filterError;
   int _filterRequestId = 0;
+  StreamSubscription? _bookmarkSub;
 
   @override
   void initState() {
@@ -93,6 +95,9 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     _selectedYear = widget.initialYear;
     _selectedGradeLevel = widget.initialGradeLevel;
 
+    NationalExamService.examStateVersion.addListener(_onExamStateChanged);
+    BookmarkService.bookmarkStateVersion.addListener(_onBookmarkStateChanged);
+
     _fetchPapers();
     _loadBookmarkedExams();
     _loadFilterMetadata();
@@ -101,23 +106,47 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     }
   }
 
-  /// Silently loads bookmarked exam IDs to mark bookmarked cards.
-  Future<void> _loadBookmarkedExams() async {
-    try {
-      final bookmarks = await _bookmarkService.getBookmarks(
-        type: 'EXAM_QUESTION',
-      );
-      if (mounted) {
-        setState(() {
-          _bookmarkedExamIds.clear();
-          for (final b in bookmarks) {
-            _bookmarkedExamIds.add(b.itemId);
-          }
-        });
-      }
-    } catch (_) {
-      // Non-blocking: exam list will still render without prefilled bookmarks
-    }
+  @override
+  void dispose() {
+    NationalExamService.examStateVersion.removeListener(_onExamStateChanged);
+    BookmarkService.bookmarkStateVersion.removeListener(
+      _onBookmarkStateChanged,
+    );
+    _bookmarkSub?.cancel();
+    super.dispose();
+  }
+
+  void _onExamStateChanged() {
+    if (!mounted) return;
+    _fetchPapers();
+  }
+
+  void _onBookmarkStateChanged() {
+    if (!mounted) return;
+    _loadBookmarkedExams(forceRefresh: true);
+  }
+
+  /// Loads bookmarked exam IDs via CacheManager SWR stream to mark bookmarked cards.
+  Future<void> _loadBookmarkedExams({bool forceRefresh = false}) async {
+    await _bookmarkSub?.cancel();
+    _bookmarkSub = _bookmarkService
+        .streamBookmarks(
+          type: 'EXAM_QUESTION',
+          forceRefresh: forceRefresh,
+        )
+        .listen(
+          (response) {
+            if (!mounted) return;
+            setState(() {
+              _bookmarkedExamIds
+                ..clear()
+                ..addAll(response.data.map((b) => b.itemId));
+            });
+          },
+          onError: (_) {
+            // Non-blocking: exam list will still render without prefilled bookmarks
+          },
+        );
   }
 
   /// Toggles bookmark state for an exam paper with optimistic UI and AppSnackBar.
@@ -653,7 +682,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       onRefresh: () async {
         await Future.wait([
           _fetchPapers(),
-          _loadBookmarkedExams(),
+          _loadBookmarkedExams(forceRefresh: true),
           _loadFilterMetadata(),
           if (hasQuestionQuery) _fetchFilteredQuestions(),
         ]);
@@ -953,7 +982,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
               if (question.examId != null && question.examId!.isNotEmpty) ...[
                 const SizedBox(width: 6),
                 InkWell(
-                  onTap: () {
+                  onTap: () async {
                     if (question.access.requiresPurchase) {
                       showPurchasePrompt(
                         context,
@@ -966,7 +995,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                     final qSubjectName =
                         question.subjectName ?? widget.subjectTitle;
                     final qGrade = question.gradeLevel ?? _selectedGradeLevel;
-                    context.push(
+                    await context.push(
                       '${RouteNames.nationalExamAttempt}'
                       '?examId=${Uri.encodeComponent(question.examId!)}'
                       '&title=${Uri.encodeComponent(question.examTitle ?? 'National Exam')}'
@@ -975,6 +1004,9 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                       '&subjectName=${Uri.encodeComponent(qSubjectName)}'
                       '${qGrade != null ? '&gradeLevel=$qGrade' : ''}',
                     );
+                    if (mounted) {
+                      _fetchPapers();
+                    }
                   },
                   borderRadius: BorderRadius.circular(18),
                   child: Container(
@@ -1045,7 +1077,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                           color: AppColors.textPrimary,
                           height: 1.22,
                           letterSpacing: -0.3,
-                        ),
+                        ).responsive(context),
                       ),
                     ),
                     const SizedBox(width: 6),

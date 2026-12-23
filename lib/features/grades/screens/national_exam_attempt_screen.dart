@@ -73,6 +73,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isSubmitting = false;
+  bool _isSubmitted = false;
   bool _isPaused = false;
   bool _wasPausedBeforeStudy = false;
   bool _paletteExpanded = false;
@@ -93,7 +94,9 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    unawaited(_saveProgress());
+    if (!_isSubmitted && !widget.preview && !_isCustomExam) {
+      unawaited(_saveProgress());
+    }
     super.dispose();
   }
 
@@ -108,7 +111,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
     try {
       final attempt =
-          widget.initialAttempt ?? await _service.startExamAttempt(widget.examId);
+          widget.initialAttempt ??
+          await _service.startExamAttempt(widget.examId);
       if (attempt.attemptId.isEmpty && !widget.preview) {
         throw Exception('The server did not return an exam attempt.');
       }
@@ -645,7 +649,8 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
             );
       if (!_isCustomExam && widget.examId.isNotEmpty) {
         try {
-          final storage = SharedPrefsStorage.instanceOrNull ??
+          final storage =
+              SharedPrefsStorage.instanceOrNull ??
               await SharedPrefsStorage.getInstance();
           await storage.setString(
             StorageKeys.examLatestAttemptId(widget.examId),
@@ -653,6 +658,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           );
         } catch (_) {}
       }
+      _isSubmitted = true;
       await _service.invalidateDashboardCache();
       if (!mounted) return;
       final resolvedSubjectId = attempt.subjectId ?? widget.subjectId;
@@ -673,9 +679,9 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           'answers': _selectedAnswers,
           'examId': widget.examId,
           'isCustomExam': _isCustomExam,
-          if (resolvedSubjectId != null) 'subjectId': resolvedSubjectId,
-          if (resolvedSubjectName != null) 'subjectName': resolvedSubjectName,
-          if (resolvedGrade != null) 'gradeLevel': resolvedGrade,
+          'subjectId': ?resolvedSubjectId,
+          'subjectName': ?resolvedSubjectName,
+          'gradeLevel': ?resolvedGrade,
         },
       );
     } catch (error) {
@@ -1059,9 +1065,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
           ExamQuestionRelatedNotesCard(
             topicId: question.topicId ?? attempt.topicId,
             topicName: question.topicName ?? attempt.topicName,
-            subjectId: question.subjectId ?? attempt.subjectId ?? widget.subjectId,
+            subjectId:
+                question.subjectId ?? attempt.subjectId ?? widget.subjectId,
             subjectName:
-                question.subjectName ?? attempt.subjectName ?? widget.subjectName,
+                question.subjectName ??
+                attempt.subjectName ??
+                widget.subjectName,
             gradeLevel:
                 question.gradeLevel ?? attempt.gradeLevel ?? widget.gradeLevel,
             service: _alignmentService,
@@ -1342,11 +1351,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
                   shape: BoxShape.circle,
                   color: Colors.white,
                 ),
-                child: Icon(
-                  icon,
-                  size: isPaused ? 14 : 12,
-                  color: color,
-                ),
+                child: Icon(icon, size: isPaused ? 14 : 12, color: color),
               ),
               const SizedBox(width: 8),
               Text(
@@ -1428,7 +1433,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
               height: 1.5,
               fontWeight: FontWeight.w500,
               color: Color(0xFF1E293B),
-            ),
+            ).responsive(context),
           ),
           if (resolvedImg != null) ...[
             const SizedBox(height: 14),

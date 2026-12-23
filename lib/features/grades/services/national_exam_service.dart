@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../../../core/cache/cache_manager.dart';
 import '../../../core/cache/cache_response.dart';
 import '../../../core/network/api_client.dart';
@@ -18,6 +19,20 @@ class NationalExamService {
   /// Default TTL for the exam dashboard cache: 5 minutes.
   static const Duration defaultDashboardTtl = Duration(minutes: 5);
 
+  /// Monotonically incremented whenever an exam attempt changes state
+  /// (paused, resumed, submitted, retaken, or saved on leave) so mounted
+  /// screens (`ExamSimulatorScreen`, `SubjectExamsScreen`, `BookmarksScreen`)
+  /// stay synchronized without requiring a manual pull-to-refresh.
+  static final ValueNotifier<int> examStateVersion = ValueNotifier<int>(0);
+
+  /// Broadcasts an exam state mutation and clears cached dashboard data.
+  static Future<void> notifyExamStateChanged({CacheManager? cache}) async {
+    await (cache ?? CacheManager.instance).invalidate(
+      StorageKeys.examDashboardCache,
+    );
+    examStateVersion.value++;
+  }
+
   NationalExamService({ApiClient? apiClient, CacheManager? cacheManager})
     : _apiClient = apiClient ?? ApiClient(),
       _customCacheManager = cacheManager;
@@ -29,23 +44,40 @@ class NationalExamService {
     Duration ttl = defaultDashboardTtl,
     bool forceRefresh = false,
     int? expectedGradeLevel,
+    String? expectedStream,
   }) {
+    final normalizedStream = expectedStream?.trim().toUpperCase();
     return _cache.watch<NationalExamDashboardModel>(
       key: StorageKeys.examDashboardCache,
       ttl: ttl,
       networkFetch: getDashboard,
       fromJson: (raw) => NationalExamDashboardModel.fromJsonString(raw)!,
       toJson: (model) => model.toJsonString(),
-      guard: expectedGradeLevel != null
-          ? (dash) => dash.student.gradeLevel == expectedGradeLevel
+      guard: (expectedGradeLevel != null ||
+              (normalizedStream != null && normalizedStream.isNotEmpty))
+          ? (dash) {
+              if (expectedGradeLevel != null &&
+                  dash.student.gradeLevel != expectedGradeLevel) {
+                return false;
+              }
+              if (expectedGradeLevel == 12 &&
+                  normalizedStream != null &&
+                  normalizedStream.isNotEmpty &&
+                  dash.student.stream.trim().isNotEmpty &&
+                  dash.student.stream.trim().toUpperCase() !=
+                      normalizedStream) {
+                return false;
+              }
+              return true;
+            }
           : null,
       forceRefresh: forceRefresh,
     );
   }
 
-  /// Invalidates the local exam dashboard cache.
+  /// Invalidates the local exam dashboard cache and notifies listeners.
   Future<void> invalidateDashboardCache() {
-    return _cache.invalidate(StorageKeys.examDashboardCache);
+    return notifyExamStateChanged(cache: _cache);
   }
 
   /// 1. GET /national-exams/dashboard
@@ -208,7 +240,10 @@ class NationalExamService {
           response.data,
           keys: const ['result', 'attempt', 'review'],
         );
-        if (map != null) return ExamResultReview.fromJson(map);
+        if (map != null) {
+          await invalidateDashboardCache();
+          return ExamResultReview.fromJson(map);
+        }
       }
       throw Exception('Failed to submit exam attempt');
     } on DioException catch (e) {
@@ -268,7 +303,10 @@ class NationalExamService {
           response.data,
           keys: const ['attempt', 'exam'],
         );
-        if (map != null) return AttemptStateResponse.fromJson(map);
+        if (map != null) {
+          await invalidateDashboardCache();
+          return AttemptStateResponse.fromJson(map);
+        }
       }
       throw Exception('Failed to pause exam attempt');
     } on DioException catch (e) {
@@ -292,7 +330,10 @@ class NationalExamService {
           response.data,
           keys: const ['attempt', 'exam'],
         );
-        if (map != null) return AttemptStateResponse.fromJson(map);
+        if (map != null) {
+          await invalidateDashboardCache();
+          return AttemptStateResponse.fromJson(map);
+        }
       }
       throw Exception('Failed to resume exam attempt');
     } on DioException catch (e) {
@@ -316,7 +357,10 @@ class NationalExamService {
           response.data,
           keys: const ['attempt', 'exam'],
         );
-        if (map != null) return ExamAttempt.fromJson(map);
+        if (map != null) {
+          await invalidateDashboardCache();
+          return ExamAttempt.fromJson(map);
+        }
       }
       throw Exception('Failed to retake exam');
     } on DioException catch (e) {
