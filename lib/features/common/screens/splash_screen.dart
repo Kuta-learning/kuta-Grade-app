@@ -18,6 +18,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/app_http_logger.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/router/route_names.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive_layout.dart';
 import '../../authentication/bloc/auth_bloc.dart';
@@ -45,11 +46,16 @@ class SplashScreen extends StatefulWidget {
   /// Base duration scale for each progress stage transition.
   final Duration minimumDuration;
 
+  /// When true, opens the animation preview screen right after the splash
+  /// screen so the loading animations can be inspected before entering the app.
+  final bool openAnimationPreview;
+
   const SplashScreen({
     super.key,
     this.healthCheck,
     this.healthStatusCheck,
     this.minimumDuration = const Duration(milliseconds: 1000),
+    this.openAnimationPreview = false,
   });
 
   /// Convenience wrapper returning `true` when [checkServerHealth] returns
@@ -310,7 +316,9 @@ class _SplashScreenState extends State<SplashScreen>
     await _animateProgressTo(_readyStageProgress);
     if (!mounted || _disposed || attempt != _attemptId) return;
 
-    final destination = await AppRouter.resolveInitialRoute();
+    final destination = widget.openAnimationPreview
+        ? RouteNames.animationPreview
+        : await AppRouter.resolveInitialRoute();
     if (!mounted || _disposed || attempt != _attemptId) return;
 
     if (kDebugMode) {
@@ -398,126 +406,126 @@ class _SplashScreenState extends State<SplashScreen>
       value: AppTheme.lightSurfaceStatusBar,
       child: Scaffold(
         backgroundColor: AppColors.surfaceApp,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Top-right Orange Ambient Glow
-          Positioned(
-            top: glowOffset,
-            right: glowOffset,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(
-                  sigmaX: AppSpacing.space8,
-                  sigmaY: AppSpacing.space8,
-                ),
-                child: Container(
-                  width: glowCircleSize,
-                  height: glowCircleSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.orange500.withValues(alpha: 0.1),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Top-right Orange Ambient Glow
+            Positioned(
+              top: glowOffset,
+              right: glowOffset,
+              child: IgnorePointer(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: AppSpacing.space8,
+                    sigmaY: AppSpacing.space8,
+                  ),
+                  child: Container(
+                    width: glowCircleSize,
+                    height: glowCircleSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.orange500.withValues(alpha: 0.1),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
-          // Bottom-left Blue Ambient Glow
-          Positioned(
-            bottom: glowOffset,
-            left: glowOffset,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(
-                  sigmaX: AppSpacing.space8,
-                  sigmaY: AppSpacing.space8,
-                ),
-                child: Container(
-                  width: glowCircleSize,
-                  height: glowCircleSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.navy700.withValues(alpha: 0.08),
+            // Bottom-left Blue Ambient Glow
+            Positioned(
+              bottom: glowOffset,
+              left: glowOffset,
+              child: IgnorePointer(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: AppSpacing.space8,
+                    sigmaY: AppSpacing.space8,
+                  ),
+                  child: Container(
+                    width: glowCircleSize,
+                    height: glowCircleSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.navy700.withValues(alpha: 0.08),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-                final needsScroll =
-                    constraints.maxHeight < 420 || textScale > 1.3;
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final needsScroll =
+                      constraints.maxHeight < 420 || textScale > 1.3;
 
-                final inner = Padding(
-                  padding: ResponsiveLayout.symmetric(
-                    context,
-                    horizontal: AppSpacing.space6,
-                    vertical: AppSpacing.space4,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: ResponsiveLayout.contentMaxWidth(
-                        context,
-                        phone: 360.0,
-                        tablet: 460.0,
-                      ),
+                  final inner = Padding(
+                    padding: ResponsiveLayout.symmetric(
+                      context,
+                      horizontal: AppSpacing.space6,
+                      vertical: AppSpacing.space4,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const SizedBox.shrink(),
-
-                        // Center branding section (fades in once, never redraws on retry)
-                        Padding(
-                          padding: ResponsiveLayout.symmetric(
-                            context,
-                            vertical: AppSpacing.space4,
-                          ),
-                          child: _buildBrandHero(context),
-                        ),
-
-                        // Bottom progress / minimal retry + footer
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _buildStatusArea(
-                              context,
-                              availableWidth: constraints.maxWidth,
-                            ),
-
-                            ResponsiveLayout.vGap(context, 20.0),
-
-                            _buildFooter(context),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-
-                if (needsScroll) {
-                  return SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                        minWidth: constraints.maxWidth,
+                        maxWidth: ResponsiveLayout.contentMaxWidth(
+                          context,
+                          phone: 360.0,
+                          tablet: 460.0,
+                        ),
                       ),
-                      child: Center(child: inner),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const SizedBox.shrink(),
+
+                          // Center branding section (fades in once, never redraws on retry)
+                          Padding(
+                            padding: ResponsiveLayout.symmetric(
+                              context,
+                              vertical: AppSpacing.space4,
+                            ),
+                            child: _buildBrandHero(context),
+                          ),
+
+                          // Bottom progress / minimal retry + footer
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildStatusArea(
+                                context,
+                                availableWidth: constraints.maxWidth,
+                              ),
+
+                              ResponsiveLayout.vGap(context, 20.0),
+
+                              _buildFooter(context),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   );
-                }
 
-                return Center(child: inner);
-              },
+                  if (needsScroll) {
+                    return SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                          minWidth: constraints.maxWidth,
+                        ),
+                        child: Center(child: inner),
+                      ),
+                    );
+                  }
+
+                  return Center(child: inner);
+                },
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

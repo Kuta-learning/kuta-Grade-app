@@ -5,9 +5,10 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/responsive_layout.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/asset_constants.dart';
 import '../../../core/router/route_names.dart';
-import '../../../core/widgets/app_loading_indicator.dart';
 import '../../../core/widgets/app_snackbar.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
 import '../../grades/widgets/grade_screen_shell.dart';
 import '../bloc/profile_bloc.dart';
@@ -109,7 +110,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Full-screen loading
     if (profile == null && isLoading) {
       return const Center(
-        child: AppLoadingIndicator(color: AppColors.orange500),
+        child: DotLottieLoadingWidget(
+          assetPath: AssetConstants.loadingAnimation1,
+          color: AppColors.orange500,
+          size: 200,
+        ),
       );
     }
 
@@ -165,21 +170,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(
-                              ResponsiveLayout.size(
-                                context,
-                                10.0,
-                                min: 8.0,
-                              ),
+                              ResponsiveLayout.size(context, 10.0, min: 8.0),
                             ),
                           ),
                         ),
                         icon: Icon(
                           Icons.refresh,
-                          size: ResponsiveLayout.size(
-                            context,
-                            18.0,
-                            min: 16.0,
-                          ),
+                          size: ResponsiveLayout.size(context, 18.0, min: 16.0),
                         ),
                         label: FittedBox(
                           fit: BoxFit.scaleDown,

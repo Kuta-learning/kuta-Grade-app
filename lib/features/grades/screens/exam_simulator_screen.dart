@@ -8,11 +8,12 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/cache_response.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/constants/asset_constants.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
 import '../models/national_exam_dashboard_model.dart';
 import '../services/national_exam_service.dart';
@@ -408,16 +409,14 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                             final remainingHeight =
                                 screenHeight - headerHeight - bottomNavHeight;
                             return SizedBox(
-                              height: remainingHeight > 200
+                              height: remainingHeight > 280
                                   ? remainingHeight
-                                  : 200,
-                              child: const Padding(
-                                padding: EdgeInsets.only(bottom: 150),
-                                child: Center(
-                                  child: KutaLoadingWidget(
-                                    size: 140,
-                                    label: 'Loading Exams...',
-                                  ),
+                                  : 280,
+                              child: const Center(
+                                child: DotLottieLoadingWidget(
+                                  assetPath: AssetConstants.loadingAnimation1,
+                                  color: AppColors.orange500,
+                                  size: 200,
                                 ),
                               ),
                             );
