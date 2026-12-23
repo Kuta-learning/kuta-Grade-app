@@ -109,11 +109,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ) {
     // Full-screen loading
     if (profile == null && isLoading) {
-      return const Center(
-        child: DotLottieLoadingWidget(
-          assetPath: AssetConstants.loadingAnimation1,
-          color: AppColors.orange500,
-          size: 200,
+      return Center(
+        child: Transform.translate(
+          offset: const Offset(0, -75),
+          child: const DotLottieLoadingWidget(
+            assetPath: AssetConstants.loadingAnimation1,
+            color: AppColors.orange500,
+            size: 200,
+          ),
         ),
       );
     }
