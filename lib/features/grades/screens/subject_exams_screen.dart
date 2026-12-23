@@ -545,11 +545,14 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   Widget _buildBody() {
     // Initial loading state with dotLottie loading animation
     if (_isLoading && _papers.isEmpty) {
-      return const Center(
-        child: DotLottieLoadingWidget(
-          assetPath: AssetConstants.loadingAnimation1,
-          color: AppColors.orange500,
-          size: 200,
+      return Center(
+        child: Transform.translate(
+          offset: const Offset(0, -75),
+          child: const DotLottieLoadingWidget(
+            assetPath: AssetConstants.loadingAnimation1,
+            color: AppColors.orange500,
+            size: 200,
+          ),
         ),
       );
     }
