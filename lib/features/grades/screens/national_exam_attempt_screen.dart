@@ -335,7 +335,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
 
     showDialog<void>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
