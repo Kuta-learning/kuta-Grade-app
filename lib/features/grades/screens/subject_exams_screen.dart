@@ -1365,7 +1365,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              'Start Exam',
+              'Start',
               style: const TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,

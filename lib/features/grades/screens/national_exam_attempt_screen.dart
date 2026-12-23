@@ -7,12 +7,13 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/constants/asset_constants.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../../core/widgets/app_snackbar.dart';
-import '../../../core/widgets/rive_loading_widget.dart';
+import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
 import '../services/topic_alignment_service.dart';
@@ -719,10 +720,14 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen> {
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: _buildAppBar(),
         body: _isLoading
-            ? const Center(
-                child: KutaLoadingWidget(
-                  size: 130,
-                  label: 'Loading Exam Questions...',
+            ? Center(
+                child: Transform.translate(
+                  offset: const Offset(0, -75),
+                  child: const DotLottieLoadingWidget(
+                    assetPath: AssetConstants.loadingAnimation1,
+                    color: AppColors.orange500,
+                    size: 200,
+                  ),
                 ),
               )
             : _errorMessage != null && _attempt == null
