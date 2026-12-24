@@ -265,21 +265,22 @@ class AppTypography {
 
   /// The global multiplier applied to base type sizes for the current viewport.
   ///
-  /// - Compact phones: `0.85`–`0.92` (gently smaller display/headline text).
+  /// - Compact phones: `0.88`–`0.92` (gently smaller display/headline text).
   /// - Standard phones (~390 dp wide): `1.0`.
-  /// - Tablets: `1.10`–`1.18`, clamped so type never grows cartoonishly large.
+  /// - Tablets: `1.22`–`1.36`, clamped so type feels comfortably proportioned
+  ///   on tablets (`~1.28×` on 768 dp iPad) without growing cartoonishly large.
   ///
   /// Uses [MediaQuery.sizeOf] logical pixels, so DPI is handled by Flutter and
   /// no manual `devicePixelRatio` math is required.
   static double scaleFactor(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
 
-    // Tablets: modest, clamped upscale.
+    // Tablets: noticeable, clamped upscale.
     if (size.shortestSide >= tabletShortestSide) {
       final growth = ((size.shortestSide - tabletShortestSide) / 424.0)
           .clamp(0.0, 1.0)
           .toDouble();
-      return 1.10 + 0.08 * growth;
+      return 1.22 + 0.14 * growth;
     }
 
     // Compact phones: 320 dp and below shrink slightly more than 340–359 dp.

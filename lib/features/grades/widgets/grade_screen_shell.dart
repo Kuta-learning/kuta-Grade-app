@@ -33,15 +33,20 @@ class GradeExamAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.fromLTRB(showBackButton ? 8 : 16, 0, 16, 0),
       child: Row(
         children: [
           if (showBackButton) ...[
+            const SizedBox(width: 5),
             IconButton(
               icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
-              splashRadius: 22,
+              splashRadius: 20,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              visualDensity: VisualDensity.compact,
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
               tooltip: 'Back',
               onPressed: () {
                 if (onBackPressed != null) {
@@ -53,7 +58,7 @@ class GradeExamAppBar extends StatelessWidget implements PreferredSizeWidget {
                 }
               },
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
           ],
           Expanded(
             child: Text(
@@ -64,7 +69,7 @@ class GradeExamAppBar extends StatelessWidget implements PreferredSizeWidget {
                 fontWeight: FontWeight.w600,
                 color: Colors.white,
                 letterSpacing: -0.3,
-              ),
+              ).responsive(context),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
