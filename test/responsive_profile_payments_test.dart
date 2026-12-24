@@ -477,8 +477,8 @@ void main() {
         textScale: 2.0,
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('Something went wrong'), findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Unable to load profile'), findsOneWidget);
+      expect(find.text('Try Again'), findsOneWidget);
     });
 
     testWidgets(
@@ -747,7 +747,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Unable to load payments'), findsOneWidget);
-      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Try Again'), findsOneWidget);
     });
 
     testWidgets('Payments submit button and chips keep targets at 320', (

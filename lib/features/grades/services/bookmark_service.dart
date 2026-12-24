@@ -6,6 +6,7 @@ import '../../../core/cache/cache_response.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/network/app_failure.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../models/bookmark_model.dart';
 
@@ -79,15 +80,10 @@ class BookmarkService {
             .toList();
       }
       return [];
-    } on DioException catch (dioErr) {
-      final serverMsg = dioErr.response?.data is Map
-          ? (dioErr.response!.data as Map)['message']
-          : null;
-      throw Exception(
-        serverMsg ?? dioErr.message ?? 'Failed to fetch bookmarks',
-      );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to fetch bookmarks');
     } catch (e) {
-      throw Exception('Failed to fetch bookmarks: $e');
+      throw AppFailure.from(e, fallbackMessage: 'Failed to fetch bookmarks');
     }
   }
 
@@ -147,16 +143,14 @@ class BookmarkService {
 
         return toggleResult;
       }
-      throw Exception('Unexpected response format when toggling bookmark');
-    } on DioException catch (dioErr) {
-      final serverMsg = dioErr.response?.data is Map
-          ? (dioErr.response!.data as Map)['message']
-          : null;
-      throw Exception(
-        serverMsg ?? dioErr.message ?? 'Failed to toggle bookmark',
+      throw const AppFailure(
+        'Failed to toggle bookmark',
+        failureKind: AppFailureKind.generic,
       );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to toggle bookmark');
     } catch (e) {
-      throw Exception('Failed to toggle bookmark: $e');
+      throw AppFailure.from(e, fallbackMessage: 'Failed to toggle bookmark');
     }
   }
 
@@ -190,15 +184,10 @@ class BookmarkService {
     try {
       await _apiClient.client.delete(ApiEndpoints.bookmarkById(bookmarkId));
       await _invalidateBookmarkCaches(type);
-    } on DioException catch (dioErr) {
-      final serverMsg = dioErr.response?.data is Map
-          ? (dioErr.response!.data as Map)['message']
-          : null;
-      throw Exception(
-        serverMsg ?? dioErr.message ?? 'Failed to delete bookmark',
-      );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to delete bookmark');
     } catch (e) {
-      throw Exception('Failed to delete bookmark: $e');
+      throw AppFailure.from(e, fallbackMessage: 'Failed to delete bookmark');
     }
   }
 }

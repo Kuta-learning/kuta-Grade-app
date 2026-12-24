@@ -25,9 +25,11 @@ final class ProfileLoaded extends ProfileState {
 }
 
 /// A profile operation failed with a user-facing [message].
-/// Carries [lastProfile] so the screen can still render known data.
+/// Carries [lastProfile] so the screen can still render known data, and the
+/// original [error] object so structured failure metadata reaches the UI.
 final class ProfileError extends ProfileState {
   final String message;
   final ProfileModel? lastProfile;
-  const ProfileError(this.message, {this.lastProfile});
+  final Object? error;
+  const ProfileError(this.message, {this.lastProfile, this.error});
 }

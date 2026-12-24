@@ -4,6 +4,7 @@ import '../../../core/constants/grade_level.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/network/app_failure.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../authentication/models/user_model.dart';
@@ -52,13 +53,27 @@ class ApiProfileService implements ProfileService {
         throw const ProfileException(
           'Your session has expired. Please log in again.',
           code: 'unauthorized',
+          statusCode: 401,
+          failureKind: AppFailureKind.unauthorized,
         );
       }
 
-      // Network/timeout errors: fall back to the cached profile.
-      return _loadCachedProfile();
-    } catch (_) {
-      return _loadCachedProfile();
+      // Network/timeout/server errors: fall back to the cached profile. When
+      // no cache exists, preserve the structured failure metadata.
+      final failure = AppFailure.fromDio(
+        e,
+        fallbackMessage:
+            'Profile unavailable. Please check your connection and try again.',
+      );
+      return _loadCachedProfile(failure: failure);
+    } catch (e) {
+      return _loadCachedProfile(
+        failure: AppFailure.from(
+          e,
+          fallbackMessage:
+              'Profile unavailable. Please check your connection and try again.',
+        ),
+      );
     }
   }
 
@@ -105,12 +120,18 @@ class ApiProfileService implements ProfileService {
       await _syncAuthUser(merged);
       return merged;
     } on DioException catch (e) {
-      final message =
-          _extractErrorMessage(e) ?? 'Failed to update your profile.';
-      throw ProfileException(message, code: 'profile_update_failed');
-    } catch (e) {
-      throw ProfileException(
-        e is ProfileException ? e.message : 'An unexpected error occurred.',
+      throw _profileExceptionFromDio(
+        e,
+        code: 'profile_update_failed',
+        fallback: 'Failed to update your profile.',
+      );
+    } on ProfileException {
+      rethrow;
+    } catch (_) {
+      throw const ProfileException(
+        'An unexpected error occurred.',
+        code: 'profile_update_failed',
+        failureKind: AppFailureKind.generic,
       );
     }
   }
@@ -127,9 +148,10 @@ class ApiProfileService implements ProfileService {
       }
       return 'Verification OTP sent to your email.';
     } on DioException catch (e) {
-      throw ProfileException(
-        _extractErrorMessage(e) ?? 'Failed to send verification OTP.',
+      throw _profileExceptionFromDio(
+        e,
         code: 'change_password_otp_failed',
+        fallback: 'Failed to send verification OTP.',
       );
     }
   }
@@ -155,9 +177,10 @@ class ApiProfileService implements ProfileService {
       }
       return 'Password changed successfully.';
     } on DioException catch (e) {
-      throw ProfileException(
-        _extractErrorMessage(e) ?? 'Failed to change password.',
+      throw _profileExceptionFromDio(
+        e,
         code: 'change_password_failed',
+        fallback: 'Failed to change password.',
       );
     }
   }
@@ -186,13 +209,22 @@ class ApiProfileService implements ProfileService {
 
   // ── Cache helpers ─────────────────────────────────────────────────────────
 
-  Future<ProfileModel> _loadCachedProfile() async {
+  Future<ProfileModel> _loadCachedProfile({AppFailure? failure}) async {
     final raw = await _storage.getString(StorageKeys.profileCache);
     final cached = ProfileModel.fromJsonString(raw);
     if (cached != null) return cached;
+    if (failure != null) {
+      throw ProfileException(
+        failure.message,
+        code: 'profile_unavailable',
+        statusCode: failure.statusCode,
+        failureKind: failure.failureKind,
+      );
+    }
     throw const ProfileException(
       'Profile unavailable. Please check your connection and try again.',
       code: 'profile_unavailable',
+      failureKind: AppFailureKind.generic,
     );
   }
 
@@ -200,29 +232,17 @@ class ApiProfileService implements ProfileService {
     await _storage.setString(StorageKeys.profileCache, profile.toJsonString());
   }
 
-  // ── Error Extraction Helper (mirrors ApiAuthService) ──────────────────────
-  String? _extractErrorMessage(DioException e) {
-    if (e.type == DioExceptionType.connectionTimeout ||
-        e.type == DioExceptionType.receiveTimeout ||
-        e.type == DioExceptionType.sendTimeout) {
-      return 'Connection timed out. Please check your internet connection.';
-    }
-
-    if (e.type == DioExceptionType.connectionError) {
-      return 'Cannot reach the server. Please check your internet connection.';
-    }
-
-    final data = e.response?.data;
-    if (data is Map<String, dynamic>) {
-      final msg = data['message'] ?? data['error'];
-      if (msg is String && msg.isNotEmpty) {
-        return msg;
-      }
-      if (msg is List && msg.isNotEmpty) {
-        return msg.first.toString();
-      }
-    }
-
-    return e.response?.statusMessage;
+  ProfileException _profileExceptionFromDio(
+    DioException error, {
+    required String code,
+    required String fallback,
+  }) {
+    final failure = AppFailure.fromDio(error, fallbackMessage: fallback);
+    return ProfileException(
+      failure.message,
+      code: code,
+      statusCode: failure.statusCode,
+      failureKind: failure.failureKind,
+    );
   }
 }

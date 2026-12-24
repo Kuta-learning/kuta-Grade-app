@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
@@ -35,7 +36,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   StreamSubscription? _subscription;
   List<BookmarkItem> _bookmarks = [];
   bool _isLoading = true;
-  String? _errorMessage;
+  Object? _error;
 
   @override
   void initState() {
@@ -70,7 +71,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             setState(() {
               _bookmarks = response.data;
               _isLoading = false;
-              _errorMessage = null;
+              _error = null;
             });
             _loadExamStatuses(response.data);
           },
@@ -78,7 +79,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             if (!mounted) return;
             setState(() {
               _isLoading = false;
-              _errorMessage = error.toString().replaceFirst('Exception: ', '');
+              _error = error;
             });
           },
         );
@@ -152,7 +153,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         });
         AppSnackBar.showError(
           context,
-          'Failed to remove bookmark: ${e.toString().replaceFirst('Exception: ', '')}',
+          'Failed to remove bookmark: ${AppErrorState.friendlyMessage(e, fallbackMessage: 'Please try again.')}',
         );
       }
     }
@@ -364,66 +365,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       );
     }
 
-    if (_errorMessage != null && _bookmarks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  color: AppColors.error,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Unable to load bookmarks',
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: _listenToBookmarks,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brandPrimary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                ),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Try Again'),
-              ),
-            ],
-          ),
-        ),
+    if (_error != null && _bookmarks.isEmpty) {
+      return AppErrorState(
+        title: 'Unable to load bookmarks',
+        error: _error,
+        onRetry: _listenToBookmarks,
       );
     }
 
@@ -450,23 +396,23 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               const SizedBox(height: 16),
               Text(
                 'No bookmarks yet',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyPoppins,
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
-                ),
+                ).responsive(context),
               ),
               const SizedBox(height: 6),
               Text(
                 'Tap the bookmark icon on any exam paper or note to save it here for fast revision.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 13,
                   color: AppColors.textSecondary,
                   height: 1.4,
-                ),
+                ).responsive(context),
               ),
             ],
           ),

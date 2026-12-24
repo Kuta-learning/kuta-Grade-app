@@ -40,11 +40,15 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       final profile = await _profileService.getCurrentProfile();
       emit(ProfileLoaded(profile));
     } on ProfileException catch (e) {
-      emit(ProfileError(e.message, lastProfile: previous));
-    } catch (_) {
-      emit(const ProfileError(
-        'Failed to load your profile. Please try again.',
-      ));
+      emit(ProfileError(e.message, lastProfile: previous, error: e));
+    } catch (e) {
+      emit(
+        ProfileError(
+          'Failed to load your profile. Please try again.',
+          lastProfile: previous,
+          error: e,
+        ),
+      );
     }
   }
 
@@ -64,12 +68,15 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       final updated = await _profileService.updateProfile(event.profile);
       emit(ProfileLoaded(updated));
     } on ProfileException catch (e) {
-      emit(ProfileError(e.message, lastProfile: previous));
-    } catch (_) {
-      emit(ProfileError(
-        'Failed to update your profile. Please try again.',
-        lastProfile: previous,
-      ));
+      emit(ProfileError(e.message, lastProfile: previous, error: e));
+    } catch (e) {
+      emit(
+        ProfileError(
+          'Failed to update your profile. Please try again.',
+          lastProfile: previous,
+          error: e,
+        ),
+      );
     }
   }
 

@@ -8,6 +8,7 @@ import '../../../core/constants/academic_stream.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/responsive_layout.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_loading_indicator.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../authentication/bloc/auth_bloc.dart';
@@ -49,7 +50,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   StreamSubscription<CacheResponse<PaymentCatalogSnapshot>>? _catalogSub;
   bool _hasLoadedOnce = false;
   bool _isLoading = true;
-  String? _loadError;
+  Object? _loadError;
   List<PaymentYearBundle> _years = [];
   List<PaymentSubjectOption> _examSubjects = [];
   ShortNotesPricingSummary _shortNotesPricing = const ShortNotesPricingSummary();
@@ -196,11 +197,17 @@ class _PaymentsScreenState extends State<PaymentsScreen>
           return;
         }
         if (_hasLoadedOnce) {
-          AppSnackBar.showError(context, error.toString());
+          AppSnackBar.showError(
+            context,
+            AppErrorState.friendlyMessage(
+              error,
+              fallbackMessage: 'Unable to refresh payments. Please try again.',
+            ),
+          );
         } else {
           setState(() {
             _isLoading = false;
-            _loadError = error.toString();
+            _loadError = error;
           });
         }
         if (!completer.isCompleted) completer.complete();
@@ -233,7 +240,13 @@ class _PaymentsScreenState extends State<PaymentsScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoadingExams = false);
-      AppSnackBar.showError(context, e.toString());
+      AppSnackBar.showError(
+        context,
+        AppErrorState.friendlyMessage(
+          e,
+          fallbackMessage: 'Unable to load exams for this subject. Please try again.',
+        ),
+      );
     }
   }
 
@@ -296,7 +309,13 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       await _loadData(forceRefresh: true);
     } catch (e) {
       if (!mounted) return;
-      AppSnackBar.showError(context, e.toString());
+      AppSnackBar.showError(
+        context,
+        AppErrorState.friendlyMessage(
+          e,
+          fallbackMessage: 'Unable to submit payment request. Please try again.',
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isSubmittingExamPurchase = false);
     }
@@ -336,7 +355,13 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       await _loadData(forceRefresh: true);
     } catch (e) {
       if (!mounted) return;
-      AppSnackBar.showError(context, e.toString());
+      AppSnackBar.showError(
+        context,
+        AppErrorState.friendlyMessage(
+          e,
+          fallbackMessage: 'Unable to submit payment request. Please try again.',
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isSubmittingNotesPurchase = false);
     }
@@ -363,7 +388,13 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       await _loadData(forceRefresh: true);
     } catch (e) {
       if (!mounted) return;
-      AppSnackBar.showError(context, e.toString());
+      AppSnackBar.showError(
+        context,
+        AppErrorState.friendlyMessage(
+          e,
+          fallbackMessage: 'Unable to redeem activation code. Please try again.',
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isRedeemingKey = false);
     }
@@ -485,8 +516,10 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               child: AppLoadingIndicator(color: AppColors.orange500),
             )
           : _loadError != null
-              ? _ErrorRetryView(
-                  message: _loadError!,
+              ? AppErrorState(
+                  title: 'Unable to load payments',
+                  error: _loadError,
+                  fallbackMessage: 'Please check your connection and try again.',
                   onRetry: () => _loadData(forceRefresh: true),
                 )
               : TabBarView(
@@ -1590,101 +1623,6 @@ class _EmptyNotice extends StatelessWidget {
             .copyWith(color: AppColors.textSecondary)
             .responsive(context),
       ),
-    );
-  }
-}
-
-class _ErrorRetryView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-
-  const _ErrorRetryView({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final verticalPadding = ResponsiveLayout.size(context, 24.0);
-        final minHeight = constraints.maxHeight - verticalPadding * 2;
-        return SingleChildScrollView(
-          padding: ResponsiveLayout.all(context, 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: minHeight > 0 ? minHeight : 0.0,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: ResponsiveLayout.isTablet(context) ? 560.0 : 420.0,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Unable to load payments',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.titleMd
-                          .copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          )
-                          .responsive(context),
-                    ),
-                    ResponsiveLayout.vGap(context, 8),
-                    Text(
-                      message,
-                      style: AppTypography.labelMdMedium
-                          .copyWith(color: AppColors.textSecondary)
-                          .responsive(context),
-                      textAlign: TextAlign.center,
-                    ),
-                    ResponsiveLayout.vGap(context, 16),
-                    OutlinedButton.icon(
-                      onPressed: onRetry,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _paymentOutlineBlue,
-                        minimumSize: const Size(0, 48),
-                        padding: ResponsiveLayout.symmetric(
-                          context,
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        side: const BorderSide(
-                          color: _paymentOutlineBlue,
-                          width: 1.4,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            ResponsiveLayout.size(context, 10.0, min: 8.0),
-                          ),
-                        ),
-                      ),
-                      icon: Icon(
-                        Icons.refresh,
-                        size: ResponsiveLayout.size(context, 18.0, min: 16.0),
-                      ),
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Retry',
-                          maxLines: 1,
-                          style: AppTypography.labelMd
-                              .copyWith(
-                                fontFamily: AppTypography.fontFamilyPoppins,
-                                color: _paymentOutlineBlue,
-                                fontWeight: FontWeight.w600,
-                              )
-                              .responsive(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

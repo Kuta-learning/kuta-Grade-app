@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/utils/responsive_layout.dart';
 
-import '../../../core/constants/app_colors.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
@@ -61,7 +61,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
       child: BlocBuilder<ProfileBloc, ProfileState>(
         builder: (context, state) {
-          final (profile, isLoading, errorMessage) = _resolve(state);
+          final (profile, isLoading, errorMessage, error) = _resolve(state);
 
           return Scaffold(
             extendBody: true,
@@ -76,7 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             body: SafeArea(
               top: false,
               bottom: false,
-              child: _buildBody(context, profile, isLoading, errorMessage),
+              child: _buildBody(context, profile, isLoading, errorMessage, error),
             ),
             bottomNavigationBar: widget.showBottomNav
                 ? const GradeBottomNavBar(currentIndex: 3)
@@ -87,16 +87,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  (ProfileModel?, bool, String?) _resolve(ProfileState state) {
+  (ProfileModel?, bool, String?, Object?) _resolve(ProfileState state) {
     return switch (state) {
-      ProfileLoaded(:final profile) => (profile, false, null),
-      ProfileLoading(:final previous) => (previous, previous == null, null),
-      ProfileError(:final message, :final lastProfile) => (
+      ProfileLoaded(:final profile) => (profile, false, null, null),
+      ProfileLoading(:final previous) => (previous, previous == null, null, null),
+      ProfileError(:final message, :final lastProfile, :final error) => (
         lastProfile,
         false,
         message,
+        error,
       ),
-      ProfileInitial() => (null, true, null),
+      ProfileInitial() => (null, true, null, null),
     };
   }
 
@@ -105,6 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ProfileModel? profile,
     bool isLoading,
     String? errorMessage,
+    Object? error,
   ) {
     // Full-screen loading
     if (profile == null && isLoading) {
@@ -117,86 +119,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     // Full-screen error with retry when nothing is loaded yet
-    if (profile == null && errorMessage != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final verticalPadding = ResponsiveLayout.size(context, 24.0);
-          final minHeight = constraints.maxHeight - verticalPadding * 2;
-          return SingleChildScrollView(
-            padding: ResponsiveLayout.all(context, 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: minHeight > 0 ? minHeight : 0.0,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Something went wrong',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.subtitleLg
-                            .copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            )
-                            .responsive(context),
-                      ),
-                      ResponsiveLayout.vGap(context, 8),
-                      Text(
-                        errorMessage,
-                        style: AppTypography.bodyMd
-                            .copyWith(color: AppColors.textSecondary)
-                            .responsive(context),
-                        textAlign: TextAlign.center,
-                      ),
-                      ResponsiveLayout.vGap(context, 20),
-                      ElevatedButton.icon(
-                        onPressed: () => context.read<ProfileBloc>().add(
-                          const ProfileLoadRequested(),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F4C97),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(0, 48),
-                          padding: ResponsiveLayout.symmetric(
-                            context,
-                            horizontal: 18,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              ResponsiveLayout.size(context, 10.0, min: 8.0),
-                            ),
-                          ),
-                        ),
-                        icon: Icon(
-                          Icons.refresh,
-                          size: ResponsiveLayout.size(context, 18.0, min: 16.0),
-                        ),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Try again',
-                            maxLines: 1,
-                            style: AppTypography.labelMd
-                                .copyWith(
-                                  fontFamily: AppTypography.fontFamilyPoppins,
-                                  fontWeight: FontWeight.w600,
-                                )
-                                .responsive(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+    if (profile == null && (error != null || errorMessage != null)) {
+      return AppErrorState(
+        title: 'Unable to load profile',
+        message: errorMessage,
+        error: error,
+        onRetry: () => context.read<ProfileBloc>().add(
+          const ProfileLoadRequested(),
+        ),
       );
     }
 

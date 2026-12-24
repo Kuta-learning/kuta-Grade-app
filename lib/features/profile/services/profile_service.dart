@@ -1,12 +1,25 @@
+import '../../../core/network/app_failure.dart';
 import '../models/profile_model.dart';
 
 /// Typed exception thrown by [ProfileService] implementations.
 /// Mirrors [AuthException] from the authentication module.
-class ProfileException implements Exception {
+class ProfileException implements Exception, AppErrorDetails {
+  @override
   final String message;
   final String? code;
 
-  const ProfileException(this.message, {this.code});
+  @override
+  final int? statusCode;
+
+  @override
+  final AppFailureKind? failureKind;
+
+  const ProfileException(
+    this.message, {
+    this.code,
+    this.statusCode,
+    this.failureKind,
+  });
 
   @override
   String toString() => 'ProfileException($code): $message';

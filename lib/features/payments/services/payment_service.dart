@@ -6,19 +6,31 @@ import '../../../core/cache/cache_manager.dart';
 import '../../../core/cache/cache_response.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/app_failure.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../grades/services/national_exam_service.dart';
 import '../models/payment_models.dart';
 
-/// Exception thrown by [PaymentService] with user-friendly messages.
-class PaymentException implements Exception {
+/// Exception thrown by [PaymentService] with user-friendly messages and
+/// structured failure metadata for consistent UI error states.
+class PaymentException implements Exception, AppErrorDetails {
+  @override
   final String message;
   final String? existingPurchaseId;
   final bool isConflict;
+
+  @override
+  final int? statusCode;
+
+  @override
+  final AppFailureKind? failureKind;
 
   const PaymentException(
     this.message, {
     this.existingPurchaseId,
     this.isConflict = false,
+    this.statusCode,
+    this.failureKind,
   });
 
   @override
@@ -173,7 +185,7 @@ class PaymentService {
           .toList()
         ..sort((a, b) => b.year.compareTo(a.year));
     } on DioException catch (e) {
-      throw PaymentException(_extractErrorMessage(e, 'Unable to load exam years.'));
+      throw _paymentExceptionFromDio(e, 'Unable to load exam years.');
     }
   }
 
@@ -193,9 +205,7 @@ class PaymentService {
           .where((s) => s.id.isNotEmpty)
           .toList();
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Unable to load exam subjects.'),
-      );
+      throw _paymentExceptionFromDio(e, 'Unable to load exam subjects.');
     }
   }
 
@@ -218,9 +228,7 @@ class PaymentService {
           .where((e) => e.id.isNotEmpty)
           .toList();
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Unable to load subject exams.'),
-      );
+      throw _paymentExceptionFromDio(e, 'Unable to load subject exams.');
     }
   }
 
@@ -241,9 +249,7 @@ class PaymentService {
           .where((e) => e.id.isNotEmpty)
           .toList();
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Unable to load exams for $year.'),
-      );
+      throw _paymentExceptionFromDio(e, 'Unable to load exams for $year.');
     }
   }
 
@@ -305,9 +311,7 @@ class PaymentService {
           .map((e) => PurchaseRecord.fromJson(e, category: 'Exam Bundle'))
           .toList();
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Unable to load exam purchase history.'),
-      );
+      throw _paymentExceptionFromDio(e, 'Unable to load exam purchase history.');
     }
   }
 
@@ -368,9 +372,7 @@ class PaymentService {
             .toList(),
       );
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Unable to load Short Notes pricing.'),
-      );
+      throw _paymentExceptionFromDio(e, 'Unable to load Short Notes pricing.');
     }
   }
 
@@ -413,8 +415,9 @@ class PaymentService {
           .map((e) => PurchaseRecord.fromJson(e, category: 'Short Notes'))
           .toList();
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Unable to load Short Notes purchases.'),
+      throw _paymentExceptionFromDio(
+        e,
+        'Unable to load Short Notes purchases.',
       );
     }
   }
@@ -431,6 +434,7 @@ class PaymentService {
         data: {'code': trimmed},
       );
       await _cache.clearAll();
+      await NationalExamService.notifyExamStateChanged(cache: _cache);
       final data = response.data;
       if (data is Map) {
         return RedeemKeyResult.fromJson(Map<String, dynamic>.from(data));
@@ -439,9 +443,7 @@ class PaymentService {
         message: 'Activation key redeemed successfully.',
       );
     } on DioException catch (e) {
-      throw PaymentException(
-        _extractErrorMessage(e, 'Invalid or expired activation key.'),
-      );
+      throw _paymentExceptionFromDio(e, 'Invalid or expired activation key.');
     }
   }
 
@@ -463,6 +465,7 @@ class PaymentService {
       if (status.toUpperCase() == 'APPROVED' ||
           status.toUpperCase() == 'CONFIRMED') {
         await _cache.clearAll();
+      await NationalExamService.notifyExamStateChanged(cache: _cache);
       } else {
         await _cache.invalidate(StorageKeys.paymentsCatalogCache);
       }
@@ -495,15 +498,19 @@ class PaymentService {
           isConflictPending: true,
         );
       }
-      throw PaymentException(_extractErrorMessage(e, fallbackError));
+      throw _paymentExceptionFromDio(e, fallbackError);
     }
   }
 
-  String _extractErrorMessage(DioException e, String fallback) {
-    final data = e.response?.data;
-    if (data is Map && data['message'] != null) {
-      return data['message'].toString();
-    }
-    return fallback;
+  PaymentException _paymentExceptionFromDio(
+    DioException error,
+    String fallback,
+  ) {
+    final failure = AppFailure.fromDio(error, fallbackMessage: fallback);
+    return PaymentException(
+      failure.message,
+      statusCode: failure.statusCode,
+      failureKind: failure.failureKind,
+    );
   }
 }
