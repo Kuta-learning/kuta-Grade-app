@@ -14,6 +14,7 @@ import '../../profile/bloc/profile_bloc.dart';
 import '../../profile/models/profile_model.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/content_access.dart';
+import '../models/national_exam_dashboard_model.dart';
 import '../models/note_models.dart';
 import '../widgets/content_access_badge.dart';
 
@@ -36,7 +37,7 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
   List<NoteSubjectItem>? _subjects;
   String? _curriculumType;
   int _studentGrade = 12;
-  Set<int> _expandedIndices = {0}; // Mathematics expanded by default (Grade 12)
+  int? _expandedSubjectIndex = 0; // Mathematics expanded by default (Grade 12)
   Map<int, String> _selectedGrades = {
     0: 'Grade 12',
   }; // Grade 12 selected by default
@@ -71,12 +72,17 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
             if (bloc.cachedStudentGrade != null) {
               _studentGrade = bloc.cachedStudentGrade!;
             }
-            _expandedIndices = Set<int>.from(bloc.cachedExpanded);
+            _expandedSubjectIndex = bloc.cachedExpandedSubjectIndex;
             _selectedGrades = Map<int, String>.from(bloc.cachedSelectedGrades);
           });
         }
         if (needsRefresh || bloc.state is! NotesSubjectsLoaded) {
-          bloc.add(LoadNotesSubjects(forceRefresh: needsRefresh));
+          bloc.add(
+            LoadNotesSubjects(
+              forceRefresh: needsRefresh,
+              studentGrade: _studentGrade,
+            ),
+          );
         }
       } catch (_) {
         // BlocProvider unavailable — error shown via NotesError state
@@ -101,7 +107,10 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
             });
             try {
               context.read<NotesBloc>().add(
-                const LoadNotesSubjects(forceRefresh: true),
+                LoadNotesSubjects(
+                  forceRefresh: true,
+                  studentGrade: _studentGrade,
+                ),
               );
             } catch (_) {}
           }
@@ -153,11 +162,7 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
       bloc.add(ToggleSubjectExpand(index));
     }
     setState(() {
-      if (_expandedIndices.contains(index)) {
-        _expandedIndices.remove(index);
-      } else {
-        _expandedIndices.add(index);
-      }
+      _expandedSubjectIndex = _expandedSubjectIndex == index ? null : index;
     });
   }
 
@@ -221,166 +226,203 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
     return Scaffold(
       extendBody: true,
       backgroundColor: AppColors.surfaceApp,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(52),
-        child: Container(
-          color: AppColors.brandPrimary, // Match other bottom-nav tab headers
-          child: SafeArea(
-            bottom: false,
-            child: GradeExamAppBar(
-              title: 'Notes',
-              showBackButton: false, // Main tab screen: no back arrow
-            ),
-          ),
-        ),
-      ),
       body: SafeArea(
         top: false,
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 108),
+          padding: const EdgeInsets.only(bottom: 108),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Subtitle guide text tailored to curriculum
-              Text(
-                isPrimary
-                    ? 'Select a subject to access\nsummarized study guides & cheat sheets.'
-                    : 'Select a subject and grade to access\nsummarized study guides & cheat sheets.',
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 13.5,
-                  height: 1.45,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.authBrown,
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              if (bloc != null)
-                BlocConsumer<NotesBloc, NotesState>(
-                  listener: (context, state) {
-                    if (state is NotesSubjectsLoaded) {
-                      setState(() {
-                        _subjects = state.subjects;
-                        _curriculumType = state.curriculumType;
-                        if (state.studentGrade != null) {
-                          _studentGrade = state.studentGrade!;
-                        }
-                        _expandedIndices = Set<int>.from(state.expandedIndices);
-                        _selectedGrades = Map<int, String>.from(
-                          state.selectedGrades,
-                        );
-                      });
-                    }
-                  },
-                  builder: (context, state) {
-                    final displaySubjects = (state is NotesSubjectsLoaded)
-                        ? state.subjects
-                        : (_subjects ?? bloc?.cachedSubjects);
-                    final displayExpanded = (state is NotesSubjectsLoaded)
-                        ? state.expandedIndices
-                        : (_expandedIndices.isNotEmpty
-                              ? _expandedIndices
-                              : (bloc?.cachedExpanded ?? const {0}));
-                    final displaySelected = (state is NotesSubjectsLoaded)
-                        ? state.selectedGrades
-                        : (_selectedGrades.isNotEmpty
-                              ? _selectedGrades
-                              : (bloc?.cachedSelectedGrades ??
-                                    const {0: 'Grade 12'}));
-
-                    final subjectCount = displaySubjects?.length ?? 0;
-                    final subjectCountText = subjectCount > 0
-                        ? '$subjectCount Subjects'
-                        : (isPrimary ? '4 Subjects' : '6 Subjects');
-
-                    return Column(
+              // One shared blue surface for the toolbar and introduction.
+              ClipPath(
+                clipper: _NotesHeaderClipper(),
+                child: Container(
+                  width: double.infinity,
+                  color: AppColors.brandPrimary,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Section title & subject counter row
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              curriculumTitle,
-                              style: const TextStyle(
-                                fontFamily: AppTypography.fontFamilyPoppins,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.headlineDark,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            Text(
-                              subjectCountText,
-                              style: const TextStyle(
-                                fontFamily: AppTypography.fontFamilyOpenSans,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
+                        const GradeExamAppBar(
+                          title: 'Notes',
+                          showBackButton: false,
                         ),
-                        const SizedBox(height: 14),
-
-                        if (displaySubjects != null &&
-                            displaySubjects.isNotEmpty)
-                          _buildSubjectList(
-                            displaySubjects,
-                            displayExpanded,
-                            displaySelected,
-                            bloc,
-                            isPrimary,
-                            currentGrade,
-                          )
-                        else if (state is NotesLoading)
-                          const NotesLoadingSkeleton(itemCount: 4)
-                        else
-                          const NotesLoadingSkeleton(itemCount: 4),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Your study resources, organized by subject.',
+                                style: AppTypography.titleMd.copyWith(
+                                  fontSize: 15,
+                                  color: Colors.white,
+                                  letterSpacing: -0.1,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Explore concise notes and study guides designed to help you learn smarter.',
+                                style: AppTypography.bodyMd.copyWith(
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  color: Colors.white.withValues(alpha: 0.86),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
-                    );
-                  },
-                )
-              else if (_subjects != null) ...[
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      curriculumTitle,
-                      style: const TextStyle(
-                        fontFamily: AppTypography.fontFamilyPoppins,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.headlineDark,
-                        letterSpacing: -0.2,
+                    if (bloc != null)
+                      BlocConsumer<NotesBloc, NotesState>(
+                        listener: (context, state) {
+                          if (state is NotesSubjectsLoaded) {
+                            setState(() {
+                              _subjects = state.subjects;
+                              _curriculumType = state.curriculumType;
+                              if (state.studentGrade != null) {
+                                _studentGrade = state.studentGrade!;
+                              }
+                              _expandedSubjectIndex =
+                                  state.expandedSubjectIndex;
+                              _selectedGrades = Map<int, String>.from(
+                                state.selectedGrades,
+                              );
+                            });
+                          }
+                        },
+                        builder: (context, state) {
+                          final displaySubjects = (state is NotesSubjectsLoaded)
+                              ? state.subjects
+                              : (_subjects ?? bloc?.cachedSubjects);
+                          final displayExpanded = (state is NotesSubjectsLoaded)
+                              ? state.expandedSubjectIndex
+                              : (bloc?.cachedExpandedSubjectIndex ??
+                                    _expandedSubjectIndex);
+                          final displaySelected = (state is NotesSubjectsLoaded)
+                              ? state.selectedGrades
+                              : (_selectedGrades.isNotEmpty
+                                    ? _selectedGrades
+                                    : (bloc?.cachedSelectedGrades ??
+                                          const {0: 'Grade 12'}));
+
+                          final subjectCount = displaySubjects?.length ?? 0;
+                          final subjectCountText = subjectCount > 0
+                              ? '$subjectCount Subjects'
+                              : (displaySubjects != null ? '0 Subjects' : '');
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Section title & subject counter row
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    curriculumTitle,
+                                    style: AppTypography.titleMd.copyWith(
+                                      fontSize: 18,
+                                      height: 24 / 18,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                  Text(
+                                    subjectCountText,
+                                    style: AppTypography.labelMdMedium.copyWith(
+                                      fontSize: 12.5,
+                                      color: AppColors.brandBlue,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+
+                              if (displaySubjects != null &&
+                                  displaySubjects.isNotEmpty)
+                                _buildSubjectList(
+                                  displaySubjects,
+                                  displayExpanded,
+                                  displaySelected,
+                                  bloc,
+                                  isPrimary,
+                                  currentGrade,
+                                )
+                              else if (state is NotesLoading)
+                                const NotesLoadingSkeleton(itemCount: 4)
+                              else if (state is NotesLocked)
+                                _buildSubjectsError(
+                                  context,
+                                  state.message,
+                                  bloc,
+                                )
+                              else if (state is NotesError)
+                                _buildSubjectsError(
+                                  context,
+                                  state.message,
+                                  bloc,
+                                )
+                              else if (displaySubjects != null &&
+                                  displaySubjects.isEmpty)
+                                _buildEmptySubjectsState(context, bloc)
+                              else
+                                const NotesLoadingSkeleton(itemCount: 4),
+                            ],
+                          );
+                        },
+                      )
+                    else if (_subjects != null) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            curriculumTitle,
+                            style: AppTypography.titleMd.copyWith(
+                              fontSize: 18,
+                              height: 24 / 18,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          Text(
+                            '${_subjects!.length} Subjects',
+                            style: AppTypography.labelMdMedium.copyWith(
+                              fontSize: 12.5,
+                              color: AppColors.brandBlue,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    Text(
-                      '${_subjects!.length} Subjects',
-                      style: const TextStyle(
-                        fontFamily: AppTypography.fontFamilyOpenSans,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
+                      const SizedBox(height: 14),
+                      _buildSubjectList(
+                        _subjects!,
+                        _expandedSubjectIndex,
+                        _selectedGrades,
+                        null,
+                        isPrimary,
+                        currentGrade,
                       ),
-                    ),
+                    ] else
+                      const NotesLoadingSkeleton(itemCount: 4),
                   ],
                 ),
-                const SizedBox(height: 14),
-                _buildSubjectList(
-                  _subjects!,
-                  _expandedIndices,
-                  _selectedGrades,
-                  null,
-                  isPrimary,
-                  currentGrade,
-                ),
-              ] else
-                const NotesLoadingSkeleton(itemCount: 4),
+              ),
             ],
           ),
         ),
@@ -391,9 +433,129 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
     );
   }
 
+  Widget _buildSubjectsError(
+    BuildContext context,
+    String message,
+    NotesBloc? bloc,
+  ) {
+    final clean = message.replaceFirst('Exception: ', '');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.borderVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 36,
+            color: Color(0xFF94A3B8),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Unable to load notes subjects',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyPoppins,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.headlineDark,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            clean,
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton.icon(
+            onPressed: () => bloc?.add(
+              LoadNotesSubjects(
+                forceRefresh: true,
+                studentGrade: _studentGrade,
+              ),
+            ),
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Retry'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.orange500,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptySubjectsState(BuildContext context, NotesBloc? bloc) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.borderVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.menu_book_outlined,
+            size: 36,
+            color: Color(0xFF94A3B8),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'No short notes are available yet',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyPoppins,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.headlineDark,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Check back later for study guides and cheat sheets.',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 14),
+          TextButton.icon(
+            onPressed: () => bloc?.add(
+              LoadNotesSubjects(
+                forceRefresh: true,
+                studentGrade: _studentGrade,
+              ),
+            ),
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Refresh'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSubjectList(
     List<NoteSubjectItem> subjects,
-    Set<int> expandedIndices,
+    int? expandedSubjectIndex,
     Map<int, String> selectedGrades,
     NotesBloc? bloc,
     bool isPrimary,
@@ -406,7 +568,7 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
       separatorBuilder: (context, index) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final subject = subjects[index];
-        final isExpanded = expandedIndices.contains(index);
+        final isExpanded = expandedSubjectIndex == index;
         final selectedGrade = selectedGrades[index];
 
         return _SubjectCard(
@@ -477,13 +639,19 @@ class _SubjectCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surfaceWhite,
+        borderRadius: AppRadius.rounded2Xl,
         border: Border.all(
-          color: AppColors.borderVariant.withValues(alpha: 0.5),
-          width: 1.0,
+          color: AppColors.borderVariant.withValues(alpha: 0.85),
+          width: 1,
         ),
-        boxShadow: AppElevation.cardLow,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -492,45 +660,42 @@ class _SubjectCard extends StatelessWidget {
           children: [
             // Header Row (Tappable: directly navigates if primary, expands if high school)
             InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.roundedXl,
               onTap: isPrimary ? () => onOpenPrimary?.call(subject) : onToggle,
               child: Row(
                 children: [
                   _buildIcon(subject),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           subject.name,
-                          style: const TextStyle(
-                            fontFamily: AppTypography.fontFamilyPoppins,
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.headlineDark,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.titleMd.copyWith(
+                            fontSize: 14.5,
+                            height: 20 / 14.5,
+                            color: AppColors.textPrimary,
                             letterSpacing: -0.2,
                           ),
                         ),
                         if (isPrimary) ...[
-                          const SizedBox(height: 3),
+                          AppSpacing.vGap1,
                           Text(
                             subject.gradeBadge ?? 'Grade $studentGrade',
-                            style: const TextStyle(
-                              fontFamily: AppTypography.fontFamilyOpenSans,
+                            style: AppTypography.bodyMd.copyWith(
                               fontSize: 12,
-                              fontWeight: FontWeight.w500,
                               color: AppColors.textSecondary,
                             ),
                           ),
                         ] else if (!isExpanded) ...[
-                          const SizedBox(height: 3),
+                          AppSpacing.vGap1,
                           Text(
-                            'Tap to choose Grade 9–12',
-                            style: const TextStyle(
-                              fontFamily: AppTypography.fontFamilyOpenSans,
+                            'Select a grade level',
+                            style: AppTypography.bodyMd.copyWith(
                               fontSize: 12,
-                              fontWeight: FontWeight.w400,
                               color: AppColors.textSecondary,
                             ),
                           ),
@@ -539,17 +704,14 @@ class _SubjectCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  ContentAccessBadge(
-                    access: shortNoteAccess(subject.access),
-                    compact: true,
-                  ),
-                  const SizedBox(width: 8),
                   // Circular chevron indicator button
                   Container(
                     width: 32,
                     height: 32,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFF1F5F9),
+                    decoration: BoxDecoration(
+                      color: isExpanded && !isPrimary
+                          ? AppColors.orange50
+                          : AppColors.containerHigh,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -558,8 +720,43 @@ class _SubjectCard extends StatelessWidget {
                           : (isExpanded
                                 ? Icons.keyboard_arrow_up_rounded
                                 : Icons.keyboard_arrow_down_rounded),
-                      color: const Color(0xFF475569),
+                      color: isExpanded && !isPrimary
+                          ? AppColors.orange600
+                          : AppColors.textSecondary,
                       size: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.only(left: 56),
+              child: Row(
+                children: [
+                  ContentAccessBadge(
+                    access: shortNoteAccess(subject.access),
+                    compact: true,
+                  ),
+                  const SizedBox(width: 10),
+                  Icon(
+                    isPrimary ? Icons.school_outlined : Icons.tune_rounded,
+                    size: 14,
+                    color: AppColors.brandBlue,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      isPrimary
+                          ? (subject.gradeBadge ?? 'Grade $studentGrade')
+                          : '${grades.length} grade levels available',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelMdMedium.copyWith(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ],
@@ -568,38 +765,50 @@ class _SubjectCard extends StatelessWidget {
 
             // Expandable Grid of Grades (only for High School multiple grade selections)
             if (!isPrimary && isExpanded) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Select  grade level:',
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.authBrown,
+              AppSpacing.vGap4,
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceApp,
+                  borderRadius: AppRadius.roundedXl,
+                  border: Border.all(color: AppColors.borderVariant),
                 ),
-              ),
-              const SizedBox(height: 10),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  const spacing = 10.0;
-                  final itemWidth = (constraints.maxWidth - spacing) / 2;
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Select grade level',
+                      style: AppTypography.labelMd.copyWith(
+                        fontSize: 12,
+                        color: AppColors.authBrown,
+                      ),
+                    ),
+                    AppSpacing.vGap1,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const spacing = 8.0;
+                        final itemWidth = (constraints.maxWidth - spacing) / 2;
 
-                  return Wrap(
-                    spacing: spacing,
-                    runSpacing: spacing,
-                    children: grades.map((grade) {
-                      final isSelected = selectedGrade == grade.name;
-                      return SizedBox(
-                        width: itemWidth,
-                        child: _GradeTile(
-                          grade: grade,
-                          isSelected: isSelected,
-                          onTap: () => onSelectGrade(grade.name),
-                        ),
-                      );
-                    }).toList(),
-                  );
-                },
+                        return Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: grades.map((grade) {
+                            final isSelected = selectedGrade == grade.name;
+                            return SizedBox(
+                              width: itemWidth,
+                              child: _GradeTile(
+                                grade: grade,
+                                isSelected: isSelected,
+                                onTap: () => onSelectGrade(grade.name),
+                              ),
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ],
           ],
@@ -609,6 +818,24 @@ class _SubjectCard extends StatelessWidget {
   }
 
   Widget _buildIcon(NoteSubjectItem subject) {
+    if (subject.name.trim().isNotEmpty) {
+      final nationalSubject = _nationalExamSubjectFor(subject);
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: nationalSubject.iconBackgroundColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          nationalSubject.iconData,
+          color: nationalSubject.parsedColor,
+          size: 23,
+        ),
+      );
+    }
+
     Color bgColor;
     Color iconColor;
     Widget iconWidget;
@@ -677,6 +904,58 @@ class _SubjectCard extends StatelessWidget {
       child: iconWidget,
     );
   }
+
+  NationalExamSubjectModel _nationalExamSubjectFor(NoteSubjectItem subject) {
+    final name = subject.name.toLowerCase();
+    final (iconKey, hexColor) = name.contains('math')
+        ? ('calculator', '#3B82F6')
+        : name.contains('physic')
+        ? ('bolt', '#F59E0B')
+        : name.contains('chem')
+        ? ('chemistry', '#10B981')
+        : name.contains('bio')
+        ? ('biology', '#8B5CF6')
+        : name.contains('eng')
+        ? ('book', '#EC4899')
+        : name.contains('civic') || name.contains('ethic')
+        ? ('shield', '#06B6D4')
+        : ('book', '#3B82F6');
+
+    // Reuse National Exams' model mapping and visual color treatment.
+    return NationalExamSubjectModel.fromJson({
+      'name': subject.name,
+      'icon': iconKey,
+      'color': hexColor,
+    });
+  }
+}
+
+class _NotesHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height - 9)
+      ..quadraticBezierTo(
+        size.width * 0.75,
+        size.height + 1,
+        size.width * 0.5,
+        size.height - 3,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.25,
+        size.height - 8,
+        0,
+        size.height - 3,
+      )
+      ..lineTo(0, 0)
+      ..close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant _NotesHeaderClipper oldClipper) => false;
 }
 
 class _GradeTile extends StatelessWidget {
@@ -692,61 +971,44 @@ class _GradeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Warm peach background when selected, light grey when unselected matching screenshot
-    final bgColor = isSelected
-        ? const Color(0xFFFFDBCA)
-        : const Color(0xFFF1F5F9);
+    final bgColor = isSelected ? AppColors.orange50 : AppColors.surfaceWhite;
     final titleColor = isSelected
         ? AppColors.buttonTextBrown
         : AppColors.headlineDark;
-    final subtitleColor = isSelected
-        ? AppColors.orange900
-        : AppColors.textSecondary;
-
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        height: 56,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      borderRadius: AppRadius.roundedXl,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.roundedXl,
+          border: Border.all(
+            color: isSelected ? AppColors.orange500 : AppColors.borderVariant,
+            width: isSelected ? 1.3 : 1,
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Row(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  grade.name,
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: titleColor,
-                  ),
+            Expanded(
+              child: Text(
+                grade.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.labelMd.copyWith(
+                  fontSize: 11.5,
+                  color: titleColor,
                 ),
-                if (!isSelected)
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    size: 14,
-                    color: Color(0xFF94A3B8),
-                  ),
-              ],
+              ),
             ),
-            if (grade.chapters.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                grade.chapters,
-                style: TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  color: subtitleColor,
-                ),
+            if (isSelected) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.check_rounded,
+                size: 17,
+                color: AppColors.orange900,
               ),
             ],
           ],

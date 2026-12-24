@@ -19,6 +19,20 @@ String resolveBackendUrl(String? rawUrl) {
   return '$base$path';
 }
 
+int? _parseNoteInt(dynamic value) {
+  if (value is num) return value.toInt();
+  final match = RegExp(r'\d+').firstMatch(value?.toString() ?? '');
+  return match == null ? null : int.tryParse(match.group(0)!);
+}
+
+Map<String, dynamic>? _asNoteMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((key, value) => MapEntry(key.toString(), value));
+  }
+  return null;
+}
+
 /// Individual note item inside a chapter.
 class NoteItem {
   final String id;
@@ -66,7 +80,8 @@ class NoteItem {
     final grade = rawGrade is num
         ? rawGrade.toInt()
         : int.tryParse(
-            RegExp(r'\d+').firstMatch(rawGrade?.toString() ?? '')?.group(0) ?? '',
+            RegExp(r'\d+').firstMatch(rawGrade?.toString() ?? '')?.group(0) ??
+                '',
           );
     final rawYear = json['year'];
     final year = rawYear is num
@@ -88,10 +103,8 @@ class NoteItem {
           ? resolveBackendUrl(rawImg)
           : null,
       topicId: json['topicId']?.toString() ?? topicMap?['id']?.toString(),
-      topicName:
-          json['topicName']?.toString() ?? topicMap?['name']?.toString(),
-      subjectId:
-          json['subjectId']?.toString() ?? subjectMap?['id']?.toString(),
+      topicName: json['topicName']?.toString() ?? topicMap?['name']?.toString(),
+      subjectId: json['subjectId']?.toString() ?? subjectMap?['id']?.toString(),
       gradeLevel: grade,
       year: year,
       access: ContentAccess.fromJson(json),
@@ -127,13 +140,13 @@ class NoteGradeOption {
 
   factory NoteGradeOption.fromJson(Map<String, dynamic> json) {
     return NoteGradeOption(
-      name: json['name'] as String? ?? 'Grade 12',
+      name: json['name']?.toString() ?? 'Grade 12',
       chapters:
-          json['chapters'] as String? ??
+          json['chapters']?.toString() ??
           (json['chapterCount'] != null
               ? '${json['chapterCount']} Chapters'
               : '0 Chapters'),
-      gradeLevel: json['gradeLevel'] as int? ?? 12,
+      gradeLevel: _parseNoteInt(json['gradeLevel']) ?? 12,
     );
   }
 
@@ -199,15 +212,16 @@ class NoteSubjectItem {
     final name = json['name'] as String? ?? json['title'] as String? ?? '';
     final norm = name.toLowerCase();
 
-    final availableGrades =
-        (json['availableGrades'] as List<dynamic>?)
-            ?.map((e) => (e as num).toInt())
-            .toList() ??
-        const <int>[];
-    final totalChapters = (json['totalChapters'] as num?)?.toInt() ?? 0;
-    final gradeBadge = json['gradeBadge'] as String?;
+    final availableGrades = (json['availableGrades'] is List)
+        ? (json['availableGrades'] as List)
+              .map(_parseNoteInt)
+              .whereType<int>()
+              .toList()
+        : const <int>[];
+    final totalChapters = _parseNoteInt(json['totalChapters']) ?? 0;
+    final gradeBadge = json['gradeBadge']?.toString();
     final studentGrade =
-        (json['studentGrade'] as num?)?.toInt() ?? parentStudentGrade;
+        _parseNoteInt(json['studentGrade']) ?? parentStudentGrade;
     final curriculumType =
         json['curriculumType'] as String? ?? parentCurriculumType;
 
@@ -249,11 +263,15 @@ class NoteSubjectItem {
       defaultIsSymbol = false;
     }
 
-    final rawGrades = json['grades'] as List<dynamic>? ?? [];
+    final rawGrades = json['grades'] is List
+        ? json['grades'] as List
+        : const [];
     List<NoteGradeOption> grades;
     if (rawGrades.isNotEmpty) {
       grades = rawGrades
-          .map((g) => NoteGradeOption.fromJson(g as Map<String, dynamic>))
+          .map(_asNoteMap)
+          .whereType<Map<String, dynamic>>()
+          .map(NoteGradeOption.fromJson)
           .toList();
     } else if (availableGrades.isNotEmpty &&
         !availableGrades.any((g) => g >= 9)) {
@@ -470,7 +488,11 @@ class ChapterNoteItem {
         (notes.isNotEmpty ? notes.first.title : '');
 
     return ChapterNoteItem(
-      id: json['id']?.toString() ?? json['chapterId']?.toString() ?? json['_id']?.toString() ?? '',
+      id:
+          json['id']?.toString() ??
+          json['chapterId']?.toString() ??
+          json['_id']?.toString() ??
+          '',
       chapterNumber:
           json['chapterNumber']?.toString() ??
           json['order']?.toString() ??
@@ -522,6 +544,29 @@ class ChapterNoteItem {
     'notes': notes.map((n) => n.toJson()).toList(),
     if (access.isSpecified) 'access': access.toJson(),
   };
+
+  ChapterNoteItem copyWith({bool? isCompleted, ContentAccess? access}) {
+    return ChapterNoteItem(
+      id: id,
+      chapterNumber: chapterNumber,
+      title: title,
+      description: description,
+      pageCount: pageCount,
+      fileSize: fileSize,
+      pdfUrl: pdfUrl,
+      isCompleted: isCompleted ?? this.isCompleted,
+      gradeLevel: gradeLevel,
+      year: year,
+      subjectId: subjectId,
+      subjectName: subjectName,
+      topicId: topicId,
+      topicName: topicName,
+      topics: topics,
+      content: content,
+      notes: notes,
+      access: access ?? this.access,
+    );
+  }
 }
 
 /// Complete detail payload for a subject + grade in NoteDetailScreen.
@@ -559,8 +604,10 @@ class SubjectNotesDetail {
   });
 
   factory SubjectNotesDetail.fromJson(Map<String, dynamic> json) {
-    final rawChapters = json['chapters'] as List<dynamic>? ?? [];
-    final subjectObj = json['subject'] as Map<String, dynamic>?;
+    final rawChapters = json['chapters'] is List
+        ? json['chapters'] as List
+        : (json['notes'] is List ? json['notes'] as List : const []);
+    final subjectObj = _asNoteMap(json['subject']);
 
     final resolvedId =
         json['subjectId']?.toString() ??
@@ -575,32 +622,20 @@ class SubjectNotesDetail {
         json['title'] as String? ??
         'Subject Notes';
 
-    final studentGrade = (json['studentGrade'] as num?)?.toInt();
+    final studentGrade = _parseNoteInt(json['studentGrade']);
 
     // Parse selectedGrade: can be num or String (e.g. 10 or "10" or "Grade 10")
     int? selectedGradeInt;
     final rawSelectedGrade =
         json['selectedGrade'] ?? json['selectedGradeLevel'] ?? json['grade'];
-    if (rawSelectedGrade is num) {
-      selectedGradeInt = rawSelectedGrade.toInt();
-    } else if (rawSelectedGrade is String) {
-      final match = RegExp(r'\d+').firstMatch(rawSelectedGrade);
-      if (match != null) selectedGradeInt = int.tryParse(match.group(0)!);
-    }
+    selectedGradeInt = _parseNoteInt(rawSelectedGrade);
 
-    final availableGrades =
-        (json['availableGrades'] as List<dynamic>?)
-            ?.map((e) {
-              if (e is num) return e.toInt();
-              if (e is String) {
-                final m = RegExp(r'\d+').firstMatch(e);
-                if (m != null) return int.tryParse(m.group(0)!);
-              }
-              return null;
-            })
-            .whereType<int>()
-            .toList() ??
-        const <int>[];
+    final availableGrades = (json['availableGrades'] is List)
+        ? (json['availableGrades'] as List)
+              .map(_parseNoteInt)
+              .whereType<int>()
+              .toList()
+        : const <int>[];
 
     final requiresGradeSelection =
         json['requiresGradeSelection'] as bool? ??
@@ -615,11 +650,11 @@ class SubjectNotesDetail {
         'Grade 12';
 
     final resolvedSize =
-        json['totalFileSize'] as String? ??
-        json['downloadAllSize'] as String? ??
+        json['totalFileSize']?.toString() ??
+        json['downloadAllSize']?.toString() ??
         '';
 
-    final rawDownloadAll = json['downloadAllUrl'] as String? ?? '';
+    final rawDownloadAll = json['downloadAllUrl']?.toString() ?? '';
     final resolvedDownloadAll = resolveBackendUrl(rawDownloadAll);
 
     // Parse all chapters
@@ -662,7 +697,7 @@ class SubjectNotesDetail {
       gradeLevel: resolvedGrade,
       totalChapters: selectedGradeInt != null
           ? displayChapters.length
-          : (json['totalChapters'] as int? ?? displayChapters.length),
+          : (_parseNoteInt(json['totalChapters']) ?? displayChapters.length),
       totalFileSize: resolvedSize,
       downloadAllUrl: resolvedDownloadAll,
       chapters: displayChapters,
@@ -698,6 +733,29 @@ class SubjectNotesDetail {
 
   static SubjectNotesDetail fromJsonString(String raw) =>
       SubjectNotesDetail.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+
+  SubjectNotesDetail copyWith({
+    List<ChapterNoteItem>? chapters,
+    int? totalChapters,
+    ContentAccess? access,
+  }) {
+    return SubjectNotesDetail(
+      subjectId: subjectId,
+      subjectTitle: subjectTitle,
+      gradeLevel: gradeLevel,
+      totalChapters: totalChapters ?? this.totalChapters,
+      totalFileSize: totalFileSize,
+      downloadAllUrl: downloadAllUrl,
+      chapters: chapters ?? this.chapters,
+      requiresGradeSelection: requiresGradeSelection,
+      studentGrade: studentGrade,
+      selectedGrade: selectedGrade,
+      availableGrades: availableGrades,
+      availableTopics: availableTopics,
+      curriculumType: curriculumType,
+      access: access ?? this.access,
+    );
+  }
 }
 
 /// Diagram card in lesson detail.
@@ -763,10 +821,14 @@ class LessonStep {
 
   factory LessonStep.fromJson(Map<String, dynamic> json) {
     return LessonStep(
-      number: json['number'] as int? ?? 1,
-      title: json['title'] as String? ?? '',
-      text: json['text'] as String? ?? '',
-      highlightText: json['highlightText'] as String?,
+      number: _parseNoteInt(json['number'] ?? json['stepNumber']) ?? 1,
+      title: json['title']?.toString() ?? '',
+      text:
+          json['text']?.toString() ??
+          json['description']?.toString() ??
+          json['content']?.toString() ??
+          '',
+      highlightText: json['highlightText']?.toString(),
     );
   }
 
@@ -921,15 +983,19 @@ class LessonDetail {
       gradeLevel = '';
     }
 
-    final rawProgress = json['progressPercent'];
+    final rawProgress = json['progressPercent'] ?? json['readPercentage'];
     final rawReadProgress = json['readProgress'];
     double progressPercent;
     if (rawProgress is num) {
-      progressPercent = rawProgress.toDouble();
+      final p = rawProgress.toDouble();
+      progressPercent = (p > 1.0 ? p / 100.0 : p).clamp(0.0, 1.0);
     } else if (rawReadProgress is Map &&
         rawReadProgress['readPercentage'] is num) {
       progressPercent =
-          (rawReadProgress['readPercentage'] as num).toDouble() / 100;
+          ((rawReadProgress['readPercentage'] as num).toDouble() / 100).clamp(
+            0.0,
+            1.0,
+          );
     } else if (rawReadProgress is Map && rawReadProgress['isRead'] == true) {
       progressPercent = 1.0;
     } else {
@@ -1146,4 +1212,48 @@ class LessonDetail {
 
   static LessonDetail fromJsonString(String raw) =>
       LessonDetail.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+
+  LessonDetail copyWith({double? progressPercent, ContentAccess? access}) {
+    return LessonDetail(
+      chapterId: chapterId,
+      chapterTitle: chapterTitle,
+      chapterSubtitle: chapterSubtitle,
+      chapterNumber: chapterNumber,
+      subject: subject,
+      subjectId: subjectId,
+      topicId: topicId,
+      topicName: topicName,
+      year: year,
+      topics: topics,
+      gradeLevel: gradeLevel,
+      learningObjectives: learningObjectives,
+      sectionHeading: sectionHeading,
+      bodyText: bodyText,
+      diagrams: diagrams,
+      steps: steps,
+      resources: resources,
+      progressPercent: progressPercent ?? this.progressPercent,
+      pdfUrl: pdfUrl,
+      fileSize: fileSize,
+      notes: notes,
+      access: access ?? this.access,
+    );
+  }
+}
+
+/// Typed exception thrown when a Short Notes endpoint returns HTTP 403
+/// (e.g. `{ isShortNotesPurchaseRequired: true }`) for locked paid content.
+class ShortNotesLockedException implements Exception {
+  final String message;
+  final String? chapterTitle;
+  final ContentAccess access;
+
+  const ShortNotesLockedException({
+    required this.message,
+    this.chapterTitle,
+    this.access = const ContentAccess(state: ContentAccessState.locked),
+  });
+
+  @override
+  String toString() => message;
 }

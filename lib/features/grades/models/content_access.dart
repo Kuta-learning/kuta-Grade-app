@@ -118,6 +118,8 @@ class ContentAccess {
     final explicitlyLocked =
         _asBool(source['isLocked']) == true ||
         _asBool(source['requiresPurchase']) == true ||
+        _asBool(source['isPurchaseRequired']) == true ||
+        _asBool(source['isShortNotesPurchaseRequired']) == true ||
         _asBool(source['requiresPayment']) == true ||
         _asBool(source['isPaid']) == true ||
         _asBool(source['paid']) == true ||
@@ -188,6 +190,8 @@ class ContentAccess {
     'unlocked',
     'isLocked',
     'requiresPurchase',
+    'isPurchaseRequired',
+    'isShortNotesPurchaseRequired',
     'requiresPayment',
     'isPaid',
     'paid',

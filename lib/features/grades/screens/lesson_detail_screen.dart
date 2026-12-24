@@ -60,6 +60,10 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   String? _loadedRecommendationsKey;
   bool _isLoadingRecommendations = false;
   int _recommendationRequestId = 0;
+  String? _progressMarkedChapterId;
+  String? _lastActionMessage;
+  String? _lastActionError;
+  String? _lastProgressError;
 
   @override
   void initState() {
@@ -147,8 +151,12 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     return match != null ? int.tryParse(match.group(0)!) : null;
   }
 
-  String _recKey(String topicId, String subjectId, int? gradeLevel, int? year) =>
-      '$topicId|$subjectId|${gradeLevel ?? ''}|${year ?? ''}';
+  String _recKey(
+    String topicId,
+    String subjectId,
+    int? gradeLevel,
+    int? year,
+  ) => '$topicId|$subjectId|${gradeLevel ?? ''}|${year ?? ''}';
 
   void _maybeLoadExamRecommendations(LessonDetail lesson) {
     if (lesson.access.requiresPurchase || lesson.access.isPreview) return;
@@ -218,8 +226,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
       return;
     }
     final isPreview = exam.access.isPreview;
-    final subjectId =
-        (exam.subjectId != null && exam.subjectId!.isNotEmpty)
+    final subjectId = (exam.subjectId != null && exam.subjectId!.isNotEmpty)
         ? exam.subjectId!
         : _resolveSubjectId(lesson);
     final subjectName =
@@ -245,8 +252,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   void _openTopicFilteredExams(LessonDetail lesson) {
     final topicId = _resolveTopicId(lesson) ?? '';
     final topicName = _resolveTopicName(lesson);
-    final subjectId =
-        (lesson.subjectId != null && lesson.subjectId!.isNotEmpty)
+    final subjectId = (lesson.subjectId != null && lesson.subjectId!.isNotEmpty)
         ? lesson.subjectId!
         : widget.subjectId;
     final subjectName = lesson.subject.isNotEmpty
@@ -270,26 +276,45 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   }
 
   void _onDownloadResource(LessonResource res) {
-    AppSnackBar.showSuccess(
-      context,
-      'Downloading ${res.title} (${res.fileSize})...',
-    );
+    final url = res.downloadUrl.trim();
+    if (url.isEmpty) {
+      AppSnackBar.showError(context, 'No PDF is available for this resource.');
+      return;
+    }
+    AppSnackBar.showInfo(context, 'Opening ${res.title}...');
     try {
       context.read<NotesBloc>().add(
-        DownloadChapterPdfEvent(
-          widget.chapterId,
-          pdfUrl: res.downloadUrl.isNotEmpty ? res.downloadUrl : null,
-        ),
+        DownloadChapterPdfEvent(widget.chapterId, pdfUrl: url),
       );
-    } catch (_) {}
+    } catch (_) {
+      AppSnackBar.showError(context, 'Unable to open this PDF right now.');
+    }
   }
 
   void _retry() {
     try {
+      _progressMarkedChapterId = null;
       context.read<NotesBloc>().add(
         LoadChapterLessonDetail(widget.chapterId, forceRefresh: true),
       );
     } catch (_) {}
+  }
+
+  void _markChapterReadIfNeeded(LessonDetail lesson) {
+    if (lesson.access.requiresPurchase || lesson.access.isPreview) return;
+    if (lesson.progressPercent >= 1.0) return;
+    final chapterId = widget.chapterId.isNotEmpty
+        ? widget.chapterId
+        : lesson.chapterId;
+    if (chapterId.isEmpty || _progressMarkedChapterId == chapterId) return;
+    _progressMarkedChapterId = chapterId;
+    try {
+      context.read<NotesBloc>().add(
+        UpdateChapterProgressEvent(chapterId, isRead: true),
+      );
+    } catch (_) {
+      _progressMarkedChapterId = null;
+    }
   }
 
   @override
@@ -367,15 +392,39 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                       state.chapterId == widget.chapterId) {
                     setState(() => _lesson = state.lesson);
                     _maybeLoadExamRecommendations(state.lesson);
-                    // Never record reading progress for locked paid content.
-                    if (!state.lesson.access.requiresPurchase &&
-                        !state.lesson.access.isPreview) {
-                      context.read<NotesBloc>().add(
-                        UpdateChapterProgressEvent(
-                          widget.chapterId,
-                          isRead: true,
-                        ),
+                    _markChapterReadIfNeeded(state.lesson);
+
+                    final actionMessage = state.actionMessage;
+                    if (actionMessage != null &&
+                        actionMessage.isNotEmpty &&
+                        actionMessage != _lastActionMessage) {
+                      _lastActionMessage = actionMessage;
+                      AppSnackBar.showSuccess(context, actionMessage);
+                    } else if (actionMessage == null) {
+                      _lastActionMessage = null;
+                    }
+
+                    final actionError = state.actionError;
+                    if (actionError != null &&
+                        actionError.isNotEmpty &&
+                        actionError != _lastActionError) {
+                      _lastActionError = actionError;
+                      AppSnackBar.showError(context, actionError);
+                    } else if (actionError == null) {
+                      _lastActionError = null;
+                    }
+
+                    final progressError = state.progressError;
+                    if (progressError != null &&
+                        progressError.isNotEmpty &&
+                        progressError != _lastProgressError) {
+                      _lastProgressError = progressError;
+                      AppSnackBar.showError(
+                        context,
+                        'Could not update reading progress: $progressError',
                       );
+                    } else if (progressError == null) {
+                      _lastProgressError = null;
                     }
                   }
                 },
@@ -390,6 +439,27 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                             ? _lesson
                             : null);
 
+                  if (state is NotesLocked &&
+                      (state.chapterId == null ||
+                          state.chapterId == widget.chapterId)) {
+                    return _buildLockedContent(
+                      LessonDetail(
+                        chapterId: widget.chapterId,
+                        chapterTitle: state.title ?? widget.chapterTitle,
+                        chapterNumber: widget.chapterNumber,
+                        subject: widget.subject,
+                        gradeLevel: widget.gradeLevel,
+                        learningObjectives: const [],
+                        sectionHeading: '',
+                        bodyText: '',
+                        diagrams: const [],
+                        steps: const [],
+                        resources: const [],
+                        progressPercent: 0,
+                        access: state.access,
+                      ),
+                    );
+                  }
                   if (lesson != null) {
                     return _buildContent(lesson);
                   }
@@ -692,7 +762,8 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
         ? _examRecommendations
         : null;
     final exams = rec?.exams ?? const <RecommendedExamItem>[];
-    final questions = rec?.sampleQuestions ?? const <FilteredExamQuestionItem>[];
+    final questions =
+        rec?.sampleQuestions ?? const <FilteredExamQuestionItem>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

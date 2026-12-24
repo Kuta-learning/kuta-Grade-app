@@ -36,11 +36,15 @@ final class LoadSubjectNotesDetail extends NotesEvent {
   /// Optional topic UUID to filter chapters by curriculum topic.
   final String? topicId;
 
+  /// Optional exam year filter routed through `GET /short-notes/notes`.
+  final int? year;
+
   final bool forceRefresh;
   const LoadSubjectNotesDetail(
     this.subjectId, {
     this.gradeLevel,
     this.topicId,
+    this.year,
     this.forceRefresh = false,
   });
 }

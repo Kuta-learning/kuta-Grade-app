@@ -18,14 +18,14 @@ final class NotesLoading extends NotesState {
 /// Loaded state for HighSchoolNotesScreen containing subjects, active grades, and expansions.
 final class NotesSubjectsLoaded extends NotesState {
   final List<NoteSubjectItem> subjects;
-  final Set<int> expandedIndices;
+  final int? expandedSubjectIndex;
   final Map<int, String> selectedGrades;
   final String? curriculumType;
   final int? studentGrade;
 
   const NotesSubjectsLoaded({
     required this.subjects,
-    this.expandedIndices = const {0},
+    this.expandedSubjectIndex = 0,
     this.selectedGrades = const {0: 'Grade 12'},
     this.curriculumType,
     this.studentGrade,
@@ -33,14 +33,17 @@ final class NotesSubjectsLoaded extends NotesState {
 
   NotesSubjectsLoaded copyWith({
     List<NoteSubjectItem>? subjects,
-    Set<int>? expandedIndices,
+    int? expandedSubjectIndex,
+    bool clearExpandedSubject = false,
     Map<int, String>? selectedGrades,
     String? curriculumType,
     int? studentGrade,
   }) {
     return NotesSubjectsLoaded(
       subjects: subjects ?? this.subjects,
-      expandedIndices: expandedIndices ?? this.expandedIndices,
+      expandedSubjectIndex: clearExpandedSubject
+          ? null
+          : (expandedSubjectIndex ?? this.expandedSubjectIndex),
       selectedGrades: selectedGrades ?? this.selectedGrades,
       curriculumType: curriculumType ?? this.curriculumType,
       studentGrade: studentGrade ?? this.studentGrade,
@@ -54,6 +57,7 @@ final class SubjectNotesDetailLoaded extends NotesState {
   final String subjectId;
   final int? gradeLevel;
   final String? topicId;
+  final int? year;
   final String? activeDownloadMessage;
 
   const SubjectNotesDetailLoaded({
@@ -61,6 +65,7 @@ final class SubjectNotesDetailLoaded extends NotesState {
     this.subjectId = '',
     this.gradeLevel,
     this.topicId,
+    this.year,
     this.activeDownloadMessage,
   });
 
@@ -69,15 +74,19 @@ final class SubjectNotesDetailLoaded extends NotesState {
     String? subjectId,
     int? gradeLevel,
     String? topicId,
+    int? year,
     String? activeDownloadMessage,
+    bool clearActiveDownloadMessage = false,
   }) {
     return SubjectNotesDetailLoaded(
       detail: detail ?? this.detail,
       subjectId: subjectId ?? this.subjectId,
       gradeLevel: gradeLevel ?? this.gradeLevel,
       topicId: topicId ?? this.topicId,
-      activeDownloadMessage:
-          activeDownloadMessage ?? this.activeDownloadMessage,
+      year: year ?? this.year,
+      activeDownloadMessage: clearActiveDownloadMessage
+          ? null
+          : (activeDownloadMessage ?? this.activeDownloadMessage),
     );
   }
 }
@@ -87,24 +96,60 @@ final class LessonDetailLoaded extends NotesState {
   final LessonDetail lesson;
   final String chapterId;
   final bool isProgressSaving;
+  final String? progressError;
+  final String? actionMessage;
+  final String? actionError;
 
   const LessonDetailLoaded({
     required this.lesson,
     this.chapterId = '',
     this.isProgressSaving = false,
+    this.progressError,
+    this.actionMessage,
+    this.actionError,
   });
 
   LessonDetailLoaded copyWith({
     LessonDetail? lesson,
     String? chapterId,
     bool? isProgressSaving,
+    String? progressError,
+    bool clearProgressError = false,
+    String? actionMessage,
+    bool clearActionMessage = false,
+    String? actionError,
+    bool clearActionError = false,
   }) {
     return LessonDetailLoaded(
       lesson: lesson ?? this.lesson,
       chapterId: chapterId ?? this.chapterId,
       isProgressSaving: isProgressSaving ?? this.isProgressSaving,
+      progressError: clearProgressError
+          ? null
+          : (progressError ?? this.progressError),
+      actionMessage: clearActionMessage
+          ? null
+          : (actionMessage ?? this.actionMessage),
+      actionError: clearActionError ? null : (actionError ?? this.actionError),
     );
   }
+}
+
+/// Locked / forbidden state returned when backend responds with 403.
+final class NotesLocked extends NotesState {
+  final String message;
+  final String? chapterId;
+  final String? subjectId;
+  final String? title;
+  final ContentAccess access;
+
+  const NotesLocked(
+    this.message, {
+    this.chapterId,
+    this.subjectId,
+    this.title,
+    this.access = const ContentAccess(state: ContentAccessState.locked),
+  });
 }
 
 /// Failure state carrying user-facing error message.

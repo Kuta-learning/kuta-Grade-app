@@ -55,10 +55,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   final NationalExamService _examService = NationalExamService();
   List<CurriculumTopic> _subjectTopics = [];
   List<int> _availableYears = [];
-  List<ChapterNoteItem>? _yearFilteredChapters;
-  bool _isYearFiltering = false;
-  String? _yearFilterError;
-  int _filterRequestId = 0;
+  String? _lastDownloadMessage;
 
   /// Parses the numeric grade from a string like "Grade 10" → 10.
   /// Returns null if the string doesn't contain a recognisable integer.
@@ -100,7 +97,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         (_selectedTopicId == null && state.topicId == null) ||
         state.topicId == _selectedTopicId;
 
-    return matchesSubject && matchesGrade && matchesTopic;
+    final matchesYear = state.year == _selectedYear;
+
+    return matchesSubject && matchesGrade && matchesTopic && matchesYear;
   }
 
   SubjectNotesDetail? _getActiveDetail(
@@ -128,12 +127,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   void initState() {
     super.initState();
     _selectedGrade = widget.gradeLevel;
-    _selectedTopicId = (widget.initialTopicId != null &&
-            widget.initialTopicId!.isNotEmpty)
+    _selectedTopicId =
+        (widget.initialTopicId != null && widget.initialTopicId!.isNotEmpty)
         ? widget.initialTopicId
         : null;
-    _selectedTopicName = (widget.initialTopicName != null &&
-            widget.initialTopicName!.isNotEmpty)
+    _selectedTopicName =
+        (widget.initialTopicName != null && widget.initialTopicName!.isNotEmpty)
         ? widget.initialTopicName
         : null;
     _selectedYear = widget.initialYear;
@@ -141,36 +140,34 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     final lookupId = _lookupId;
     final gradeNumber = _parseGradeNumber(widget.gradeLevel);
 
-    if (_selectedYear != null) {
-      _loadYearFilteredNotes();
-    } else {
-      try {
-        final bloc = context.read<NotesBloc>();
-        final cached = bloc.getCachedDetail(
+    try {
+      final bloc = context.read<NotesBloc>();
+      final cached = bloc.getCachedDetail(
+        lookupId,
+        gradeLevel: gradeNumber,
+        topicId: _selectedTopicId,
+        year: _selectedYear,
+      );
+      if (cached != null) {
+        final cachedGrade =
+            cached.selectedGrade ?? _parseGradeNumber(cached.gradeLevel);
+        if (gradeNumber == null ||
+            cachedGrade == null ||
+            cachedGrade == gradeNumber) {
+          _detail = cached;
+        }
+      }
+      bloc.add(
+        LoadSubjectNotesDetail(
           lookupId,
           gradeLevel: gradeNumber,
           topicId: _selectedTopicId,
-        );
-        if (cached != null) {
-          final cachedGrade =
-              cached.selectedGrade ?? _parseGradeNumber(cached.gradeLevel);
-          if (gradeNumber == null ||
-              cachedGrade == null ||
-              cachedGrade == gradeNumber) {
-            _detail = cached;
-          }
-        }
-        bloc.add(
-          LoadSubjectNotesDetail(
-            lookupId,
-            gradeLevel: gradeNumber,
-            topicId: _selectedTopicId,
-            forceRefresh: true,
-          ),
-        );
-      } catch (_) {
-        // BlocProvider unavailable — error shown via NotesError state
-      }
+          year: _selectedYear,
+          forceRefresh: true,
+        ),
+      );
+    } catch (_) {
+      // BlocProvider unavailable — error shown via error state
     }
 
     _loadFilterMetadata();
@@ -197,72 +194,17 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       final rawYears = await _examService.getAvailableYears(
         gradeLevel: gradeNumber,
       );
-      final parsed = rawYears
-          .map((m) => ExamYearOption.fromDynamic(m).year)
-          .where((y) => y > 0)
-          .toSet()
-          .toList()
-        ..sort((a, b) => b.compareTo(a));
+      final parsed =
+          rawYears
+              .map((m) => ExamYearOption.fromDynamic(m).year)
+              .where((y) => y > 0)
+              .toSet()
+              .toList()
+            ..sort((a, b) => b.compareTo(a));
       if (mounted && parsed.isNotEmpty) {
         setState(() => _availableYears = parsed);
       }
     } catch (_) {}
-  }
-
-  Future<void> _loadYearFilteredNotes() async {
-    final reqId = ++_filterRequestId;
-    final gradeNumber = _parseGradeNumber(_selectedGrade);
-    final subjectId = widget.subjectId;
-
-    setState(() {
-      _isYearFiltering = true;
-      _yearFilterError = null;
-      _yearFilteredChapters = null;
-    });
-
-    try {
-      final notes = await _alignmentService.filterShortNotes(
-        subjectId: (subjectId != null && subjectId.isNotEmpty)
-            ? subjectId
-            : null,
-        topicId: _selectedTopicId,
-        gradeLevel: gradeNumber,
-        year: _selectedYear,
-      );
-      if (!mounted || reqId != _filterRequestId) return;
-
-      final mapped = notes
-          .map(
-            (n) => ChapterNoteItem(
-              id: n.chapterId.isNotEmpty ? n.chapterId : n.id,
-              chapterNumber: n.chapterNumber.isNotEmpty ? n.chapterNumber : '1',
-              title: n.title,
-              description: n.description,
-              pageCount: n.pageCount,
-              fileSize: n.fileSize,
-              pdfUrl: n.pdfUrl,
-              gradeLevel: n.gradeLevel ?? gradeNumber,
-              year: n.year ?? _selectedYear,
-              subjectId: n.subjectId ?? widget.subjectId,
-              subjectName: n.subjectName ?? widget.subjectTitle,
-              topicId: n.topicId ?? _selectedTopicId,
-              topicName: n.topicName ?? _selectedTopicName,
-              access: n.access,
-            ),
-          )
-          .toList();
-
-      setState(() {
-        _yearFilteredChapters = mapped;
-        _isYearFiltering = false;
-      });
-    } catch (e) {
-      if (!mounted || reqId != _filterRequestId) return;
-      setState(() {
-        _isYearFiltering = false;
-        _yearFilterError = e.toString().replaceFirst('Exception: ', '');
-      });
-    }
   }
 
   List<CurriculumTopic> _mergedTopics(SubjectNotesDetail? detail) {
@@ -287,41 +229,35 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     int? year,
     int? gradeLevel,
   }) {
-    final newGradeLabel =
-        gradeLevel != null ? 'Grade $gradeLevel' : _selectedGrade;
+    final newGradeLabel = gradeLevel != null
+        ? 'Grade $gradeLevel'
+        : _selectedGrade;
     final newGradeNum = _parseGradeNumber(newGradeLabel);
     final gradeChanged = newGradeLabel != _selectedGrade;
-
     final topicChanged = topicId != _selectedTopicId;
+    final yearChanged = year != _selectedYear;
 
     setState(() {
       _selectedGrade = newGradeLabel;
       _selectedTopicId = topicId;
       _selectedTopicName = topicName;
       _selectedYear = year;
-      if (gradeChanged || topicChanged) {
+      if (gradeChanged || topicChanged || yearChanged) {
         _detail = null;
       }
-      _yearFilteredChapters = null;
-      _yearFilterError = null;
     });
 
-    if (_selectedYear != null) {
-      _loadYearFilteredNotes();
-    } else {
-      ++_filterRequestId;
-      setState(() => _isYearFiltering = false);
-      try {
-        context.read<NotesBloc>().add(
-          LoadSubjectNotesDetail(
-            _lookupId,
-            gradeLevel: newGradeNum,
-            topicId: _selectedTopicId,
-            forceRefresh: true,
-          ),
-        );
-      } catch (_) {}
-    }
+    try {
+      context.read<NotesBloc>().add(
+        LoadSubjectNotesDetail(
+          _lookupId,
+          gradeLevel: newGradeNum,
+          topicId: _selectedTopicId,
+          year: _selectedYear,
+          forceRefresh: true,
+        ),
+      );
+    } catch (_) {}
 
     if (gradeChanged) {
       _loadFilterMetadata();
@@ -423,19 +359,28 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     }
   }
 
-  void _onDownloadAll() {
-    AppSnackBar.showSuccess(
+  void _onDownloadAll(SubjectNotesDetail? activeDetail) {
+    final url = activeDetail?.downloadAllUrl.trim() ?? '';
+    if (url.isEmpty) {
+      AppSnackBar.showInfo(
+        context,
+        'Bulk PDF download is not available for this subject yet.',
+      );
+      return;
+    }
+    AppSnackBar.showInfo(
       context,
-      'Downloading all $_selectedGrade ${widget.subjectTitle} notes...',
+      'Opening $_selectedGrade ${widget.subjectTitle} notes PDF...',
     );
-    final chapters = _detail?.chapters ?? [];
-    if (chapters.isNotEmpty) {
-      try {
-        final bloc = context.read<NotesBloc>();
-        for (final chap in chapters) {
-          bloc.add(DownloadChapterPdfEvent(chap.id));
-        }
-      } catch (_) {}
+    try {
+      context.read<NotesBloc>().add(
+        DownloadChapterPdfEvent(
+          'all_${_lookupId}_$_selectedGrade',
+          pdfUrl: url,
+        ),
+      );
+    } catch (_) {
+      AppSnackBar.showError(context, 'Unable to open this PDF right now.');
     }
   }
 
@@ -460,20 +405,24 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   }
 
   void _onDownloadChapter(ChapterNoteItem chapter) {
-    AppSnackBar.showSuccess(
-      context,
-      'Downloading Chapter ${chapter.chapterNumber} (${chapter.fileSize})...',
-    );
+    if (chapter.pdfUrl == null || chapter.pdfUrl!.trim().isEmpty) {
+      AppSnackBar.showInfo(context, 'Getting PDF link...');
+    } else {
+      AppSnackBar.showInfo(
+        context,
+        'Opening Chapter ${chapter.chapterNumber} PDF...',
+      );
+    }
     try {
-      context.read<NotesBloc>().add(DownloadChapterPdfEvent(chapter.id));
-    } catch (_) {}
+      context.read<NotesBloc>().add(
+        DownloadChapterPdfEvent(chapter.id, pdfUrl: chapter.pdfUrl),
+      );
+    } catch (_) {
+      AppSnackBar.showError(context, 'Unable to open this PDF right now.');
+    }
   }
 
   void _retry() {
-    if (_selectedYear != null) {
-      _loadYearFilteredNotes();
-      return;
-    }
     final lookupId = _lookupId;
     final gradeNumber = _parseGradeNumber(_selectedGrade);
     try {
@@ -482,6 +431,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           lookupId,
           gradeLevel: gradeNumber,
           topicId: _selectedTopicId,
+          year: _selectedYear,
           forceRefresh: true,
         ),
       );
@@ -696,7 +646,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                                 '${widget.subjectTitle} - $_selectedGrade',
                             access: access,
                           )
-                        : _onDownloadAll,
+                        : () => _onDownloadAll(activeDetail),
                   );
                 },
               ),
@@ -711,14 +661,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                     lookupId,
                     gradeNumber,
                   );
-                  final showing =
-                      _yearFilteredChapters?.length ??
-                      activeDetail?.chapters.length ??
-                      0;
-                  final total =
-                      _yearFilteredChapters?.length ??
-                      activeDetail?.totalChapters ??
-                      showing;
+                  final showing = activeDetail?.chapters.length ?? 0;
+                  final total = activeDetail?.totalChapters ?? showing;
                   final hasFilters =
                       _selectedTopicId != null || _selectedYear != null;
 
@@ -808,18 +752,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   year: _selectedYear,
                 ),
 
-              // 4. Chapter Notes List (from Year/Topic filter or Bloc)
-              if (_selectedYear != null)
-                if (_isYearFiltering)
-                  const NotesLoadingSkeleton(itemCount: 4)
-                else if (_yearFilterError != null)
-                  _buildErrorState(_yearFilterError!)
-                else if (_yearFilteredChapters != null &&
-                    _yearFilteredChapters!.isNotEmpty)
-                  _buildChaptersList(_yearFilteredChapters!)
-                else
-                  _buildEmptyState()
-              else if (bloc != null)
+              // 4. Chapter Notes List (routed consistently through NotesBloc)
+              if (bloc != null)
                 BlocConsumer<NotesBloc, NotesState>(
                   listener: (context, state) {
                     final gradeNumber = _parseGradeNumber(_selectedGrade);
@@ -835,6 +769,22 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                           _selectedGrade = state.detail.gradeLevel;
                         }
                       });
+                      final msg = state.activeDownloadMessage;
+                      if (msg != null &&
+                          msg.isNotEmpty &&
+                          msg != _lastDownloadMessage) {
+                        _lastDownloadMessage = msg;
+                        if (msg.toLowerCase().startsWith('download failed')) {
+                          AppSnackBar.showError(
+                            context,
+                            msg.replaceFirst('Download failed: ', ''),
+                          );
+                        } else {
+                          AppSnackBar.showSuccess(context, msg);
+                        }
+                      } else if (msg == null || msg.isEmpty) {
+                        _lastDownloadMessage = null;
+                      }
                     }
                   },
                   builder: (context, state) {
@@ -845,6 +795,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                       gradeNumber,
                     );
 
+                    if (state is NotesLocked &&
+                        (state.subjectId == null ||
+                            state.subjectId == lookupId)) {
+                      return _buildLockedState(state);
+                    }
                     if (detail != null && detail.chapters.isNotEmpty) {
                       return _buildChaptersList(
                         detail.chapters,
@@ -870,6 +825,62 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLockedState(NotesLocked locked) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderVariant),
+      ),
+      child: Column(
+        children: [
+          ContentAccessBadge(access: shortNoteAccess(locked.access)),
+          const SizedBox(height: 14),
+          Text(
+            '${widget.subjectTitle} - $_selectedGrade',
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyPoppins,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.headlineDark,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            locked.message,
+            style: const TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: () => showPurchasePrompt(
+              context,
+              contentTitle: '${widget.subjectTitle} - $_selectedGrade',
+              access: shortNoteAccess(locked.access),
+            ),
+            icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+            label: const Text('Purchase to unlock'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.orange500,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -44,20 +44,39 @@ class LessonStepCard extends StatelessWidget {
           ),
           const SizedBox(width: 14),
 
-          // Step instruction text with inline bold keywords
+          // Step title and instruction text with inline bold keywords.
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: RichText(
-                text: TextSpan(
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 13.5,
-                    height: 1.45,
-                    color: Color(0xFF334155),
-                  ),
-                  children: _buildSpans(step.text),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (step.title.isNotEmpty)
+                    Text(
+                      step.title,
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 13.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  if (step.title.isNotEmpty && step.text.isNotEmpty)
+                    const SizedBox(height: 4),
+                  if (step.text.isNotEmpty)
+                    RichText(
+                      text: TextSpan(
+                        style: const TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 13.5,
+                          height: 1.45,
+                          color: Color(0xFF334155),
+                        ),
+                        children: _buildSpans(step.text),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

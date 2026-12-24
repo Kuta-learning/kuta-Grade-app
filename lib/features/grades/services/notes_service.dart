@@ -17,12 +17,31 @@ abstract class NotesService {
   /// Fetches reader lesson details for an individual chapter.
   Future<LessonDetail> getChapterNoteDetail(String chapterId);
 
-  /// Updates user reading progress for a chapter.
-  Future<void> updateChapterReadingProgress(
+  /// Requests download link for chapter notes PDF.
+  Future<String> downloadChapterPdf(String chapterId);
+}
+
+/// Optional capabilities used by the live Short Notes service. Keeping these
+/// separate preserves compatibility with existing lightweight service doubles.
+abstract interface class GradeAwareNotesService {
+  Future<List<NoteSubjectItem>> getShortNotesSubjectsForGrade({
+    int? gradeLevel,
+    String? stream,
+  });
+}
+
+abstract interface class FilteredNotesService {
+  Future<List<ChapterNoteItem>> getFilteredShortNotes({
+    String? subjectId,
+    String? topicId,
+    int? gradeLevel,
+    int? year,
+  });
+}
+
+abstract interface class NotesProgressService {
+  Future<dynamic> updateChapterReadingProgress(
     String chapterId, {
     required bool isRead,
   });
-
-  /// Requests download link for chapter notes PDF.
-  Future<String> downloadChapterPdf(String chapterId);
 }

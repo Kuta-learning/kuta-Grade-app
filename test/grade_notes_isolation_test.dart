@@ -85,15 +85,23 @@ class FakeGrade6NotesService implements NotesService {
   }
 
   @override
+  Future<List<ChapterNoteItem>> getFilteredShortNotes({
+    String? subjectId,
+    String? topicId,
+    int? gradeLevel,
+    int? year,
+  }) async => const [];
+
+  @override
   Future<LessonDetail> getChapterNoteDetail(String chapterId) async {
     throw UnimplementedError();
   }
 
   @override
-  Future<void> updateChapterReadingProgress(
+  Future<double?> updateChapterReadingProgress(
     String chapterId, {
     required bool isRead,
-  }) async {}
+  }) async => isRead ? 1.0 : 0.0;
 
   @override
   Future<String> downloadChapterPdf(String chapterId) async {
