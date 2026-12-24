@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
@@ -7,8 +8,10 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
+import '../../authentication/bloc/auth_bloc.dart';
 import '../models/national_exam_models.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
@@ -63,20 +66,25 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   final NationalExamService _examService = NationalExamService();
 
   bool _isLoading = true;
-  String? _errorMessage;
+  Object? _error;
   List<_ExamPaperModel> _papers = [];
   final Set<String> _bookmarkedExamIds = {};
 
   // Multi-criteria filters
   String? _selectedTopicId;
   String? _selectedTopicName;
-  int? _selectedYear;
+  List<int> _selectedYears = [];
   int? _selectedGradeLevel;
+  int? _selectedLimit;
+  bool _shuffleQuestions = false;
   List<CurriculumTopic> _topics = [];
   List<int> _years = [];
-  List<FilteredExamQuestionItem>? _filteredQuestions;
+  FilteredQuestionsPage? _filteredPage;
+  List<FilteredExamQuestionItem>? get _filteredQuestions =>
+      _filteredPage?.questions;
   bool _isFilteringQuestions = false;
-  String? _filterError;
+  bool _isStartingCustomExam = false;
+  Object? _filterError;
   int _filterRequestId = 0;
   StreamSubscription? _bookmarkSub;
 
@@ -92,8 +100,10 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
         (widget.initialTopicName != null && widget.initialTopicName!.isNotEmpty)
         ? widget.initialTopicName
         : null;
-    _selectedYear = widget.initialYear;
-    _selectedGradeLevel = widget.initialGradeLevel;
+    _selectedYears = widget.initialYear != null
+        ? <int>[widget.initialYear!]
+        : <int>[];
+    _selectedGradeLevel = widget.initialGradeLevel ?? _resolveUserGradeLevel();
 
     NationalExamService.examStateVersion.addListener(_onExamStateChanged);
     BookmarkService.bookmarkStateVersion.addListener(_onBookmarkStateChanged);
@@ -101,9 +111,22 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     _fetchPapers();
     _loadBookmarkedExams();
     _loadFilterMetadata();
-    if (_selectedTopicId != null || _selectedYear != null) {
+    if (_selectedTopicId != null || _selectedYears.isNotEmpty) {
       _fetchFilteredQuestions();
     }
+  }
+
+  /// Resolves the student's registered grade level implicitly from [AuthBloc].
+  int? _resolveUserGradeLevel() {
+    try {
+      final authState = context.read<AuthBloc>().state;
+      if (authState is AuthAuthenticated) {
+        return authState.user.gradeLevel?.numericValue;
+      }
+    } catch (_) {
+      // Widget tests may not provide an AuthBloc.
+    }
+    return null;
   }
 
   @override
@@ -200,7 +223,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
 
       AppSnackBar.showError(
         context,
-        'Failed to update bookmark: ${e.toString().replaceFirst('Exception: ', '')}',
+        'Failed to update bookmark: ${AppErrorState.friendlyMessage(e, fallbackMessage: 'Please try again.')}',
       );
     }
   }
@@ -210,7 +233,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     if (widget.subjectId == null || widget.subjectId!.isEmpty) {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'No subject ID provided. Please go back and try again.';
+        _error = 'No subject ID provided. Please go back and try again.';
       });
       return;
     }
@@ -219,7 +242,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     if (_papers.isEmpty) {
       setState(() {
         _isLoading = true;
-        _errorMessage = null;
+        _error = null;
       });
     }
 
@@ -238,14 +261,14 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           _papers = mapped;
           if (mergedYears.isNotEmpty) _years = mergedYears;
           _isLoading = false;
-          _errorMessage = null;
+          _error = null;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _error = e;
         });
       }
     }
@@ -258,7 +281,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     try {
       final topics = await _alignmentService.getSubjectTopics(
         subjectId,
-        year: _selectedYear,
+        years: _selectedYears,
         gradeLevel: _selectedGradeLevel,
       );
       if (mounted && topics.isNotEmpty) {
@@ -284,10 +307,10 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   Future<void> _fetchFilteredQuestions() async {
     final subjectId = widget.subjectId;
     if (subjectId == null || subjectId.isEmpty) return;
-    if (_selectedTopicId == null && _selectedYear == null) {
+    if (_selectedTopicId == null && _selectedYears.isEmpty) {
       ++_filterRequestId;
       setState(() {
-        _filteredQuestions = null;
+        _filteredPage = null;
         _isFilteringQuestions = false;
         _filterError = null;
       });
@@ -298,26 +321,28 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     setState(() {
       _isFilteringQuestions = true;
       _filterError = null;
-      _filteredQuestions = null;
+      _filteredPage = null;
     });
 
     try {
-      final list = await _alignmentService.filterQuestions(
+      final page = await _alignmentService.filterQuestionsPaginated(
         subjectId: subjectId,
         topicId: _selectedTopicId,
-        year: _selectedYear,
+        years: _selectedYears,
         gradeLevel: _selectedGradeLevel,
+        page: 1,
+        limit: _selectedLimit ?? 10,
       );
       if (!mounted || reqId != _filterRequestId) return;
       setState(() {
-        _filteredQuestions = list;
+        _filteredPage = page;
         _isFilteringQuestions = false;
       });
     } catch (e) {
       if (!mounted || reqId != _filterRequestId) return;
       setState(() {
         _isFilteringQuestions = false;
-        _filterError = e.toString().replaceFirst('Exception: ', '');
+        _filterError = e;
       });
     }
   }
@@ -325,18 +350,25 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   void _applyFilters({
     String? topicId,
     String? topicName,
-    int? year,
+    List<int>? years,
     int? gradeLevel,
+    int? limit,
+    bool? shuffle,
   }) {
+    final nextYears = List<int>.from(years ?? const <int>[])..sort();
     final gradeChanged = gradeLevel != _selectedGradeLevel;
-    final yearChanged = year != _selectedYear;
+    final yearChanged =
+        nextYears.length != _selectedYears.length ||
+        !nextYears.every(_selectedYears.contains);
 
     setState(() {
       _selectedTopicId = topicId;
       _selectedTopicName = topicName;
-      _selectedYear = year;
+      _selectedYears = nextYears;
       _selectedGradeLevel = gradeLevel;
-      _filteredQuestions = null;
+      _selectedLimit = limit;
+      if (shuffle != null) _shuffleQuestions = shuffle;
+      _filteredPage = null;
       _filterError = null;
     });
 
@@ -350,30 +382,30 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
   }
 
   Future<void> _openFilterSheet() async {
-    final grades = <int>{
-      ?_selectedGradeLevel,
-      ..._papers.map((p) => p.gradeLevel).whereType<int>(),
-      ...(_filteredQuestions?.map((q) => q.gradeLevel).whereType<int>() ??
-          const <int>[]),
-    }.toList()..sort();
-
+    final effectiveGrade = _selectedGradeLevel ?? _resolveUserGradeLevel();
     final result = await showMultiCriteriaFilterSheet(
       context,
       topics: _topics,
       years: _years,
-      grades: grades,
+      grades: const [],
       selectedTopicId: _selectedTopicId,
-      selectedYear: _selectedYear,
-      selectedGradeLevel: _selectedGradeLevel,
-      showGrades: true,
+      selectedYears: _selectedYears,
+      selectedGradeLevel: effectiveGrade,
+      selectedLimit: _selectedLimit,
+      shuffle: _shuffleQuestions,
+      allowMultipleYears: true,
+      showCustomExamOptions: true,
+      showGrades: false,
       showYears: _years.isNotEmpty,
     );
     if (result == null || !mounted) return;
     _applyFilters(
       topicId: result.topicId,
       topicName: result.topicName,
-      year: result.year,
-      gradeLevel: result.gradeLevel,
+      years: result.years,
+      gradeLevel: effectiveGrade,
+      limit: result.limit,
+      shuffle: result.shuffle,
     );
   }
 
@@ -529,6 +561,30 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
       title: widget.subjectTitle,
       streamTitle: widget.streamTitle,
       subtitle: effectiveSubtitle,
+      actions: [
+        IconButton(
+          icon: const Icon(
+            Icons.history_rounded,
+            color: Colors.white,
+            size: 23,
+          ),
+          splashRadius: 20,
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          tooltip: '${widget.subjectTitle} Custom Exam History',
+          onPressed: () {
+            final subjectId = widget.subjectId;
+            context.push(
+              '${RouteNames.customExamHistory}'
+              '${subjectId != null && subjectId.isNotEmpty ? '?subjectId=${Uri.encodeComponent(subjectId)}&subjectName=${Uri.encodeComponent(widget.subjectTitle)}' : ''}',
+            );
+          },
+        ),
+      ],
       onBackPressed: () {
         if (context.canPop()) {
           context.pop();
@@ -553,74 +609,19 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     }
 
     // Error state with retry
-    if (_errorMessage != null && _papers.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  color: AppColors.error,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Failed to load exam papers',
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _errorMessage ?? 'Please check your connection and try again.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: _fetchPapers,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brandPrimary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                ),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Try Again'),
-              ),
-            ],
-          ),
-        ),
+    if (_error != null && _papers.isEmpty) {
+      return AppErrorState(
+        title: 'Unable to load exam papers',
+        error: _error,
+        fallbackMessage: 'Please check your connection and try again.',
+        onRetry: _fetchPapers,
       );
     }
 
     final hasActiveFilters =
-        _selectedTopicId != null ||
-        _selectedYear != null ||
-        _selectedGradeLevel != null;
-    final hasQuestionQuery = _selectedTopicId != null || _selectedYear != null;
+        _selectedTopicId != null || _selectedYears.isNotEmpty;
+    final hasQuestionQuery =
+        _selectedTopicId != null || _selectedYears.isNotEmpty;
 
     // Empty state when there are no papers and no active filters
     if (_papers.isEmpty && !hasActiveFilters) {
@@ -636,11 +637,11 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             const SizedBox(height: 12),
             Text(
               'No exam papers found for this subject.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
                 color: AppColors.textSecondary,
-              ),
+              ).responsive(context),
             ),
           ],
         ),
@@ -654,7 +655,9 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
         .toSet();
 
     final visiblePapers = _papers.where((p) {
-      if (_selectedYear != null && p.year != null && p.year != _selectedYear) {
+      if (_selectedYears.isNotEmpty &&
+          p.year != null &&
+          !_selectedYears.contains(p.year)) {
         return false;
       }
       if (_selectedGradeLevel != null &&
@@ -697,17 +700,22 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  hasQuestionQuery
-                      ? 'Filtered Questions & Papers'
-                      : 'Exam Papers',
-                  style: const TextStyle(
-                    fontFamily: AppTypography.fontFamilyPoppins,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.headlineDark,
+                Expanded(
+                  child: Text(
+                    hasQuestionQuery
+                        ? 'Filtered Questions & Papers'
+                        : 'Exam Papers',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontFamilyPoppins,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.headlineDark,
+                    ).responsive(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(width: 8),
                 InkWell(
                   onTap: _openFilterSheet,
                   borderRadius: BorderRadius.circular(14),
@@ -747,7 +755,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                             color: hasActiveFilters
                                 ? AppColors.orange900
                                 : AppColors.headlineDark,
-                          ),
+                          ).responsive(context),
                         ),
                       ],
                     ),
@@ -758,27 +766,26 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             const SizedBox(height: 8),
             ActiveFilterChipsBar(
               topicName: _selectedTopicName ?? _selectedTopicId,
-              year: _selectedYear,
-              gradeLevel: _selectedGradeLevel,
+              years: _selectedYears,
               onClearTopic: () => _applyFilters(
                 topicId: null,
                 topicName: null,
-                year: _selectedYear,
+                years: _selectedYears,
                 gradeLevel: _selectedGradeLevel,
+                limit: _selectedLimit,
+                shuffle: _shuffleQuestions,
               ),
-              onClearYear: () => _applyFilters(
+              onClearSpecificYear: (y) => _applyFilters(
                 topicId: _selectedTopicId,
                 topicName: _selectedTopicName,
-                year: null,
+                years: _selectedYears.where((e) => e != y).toList(),
+                gradeLevel: _selectedGradeLevel,
+                limit: _selectedLimit,
+                shuffle: _shuffleQuestions,
+              ),
+              onClearAll: () => _applyFilters(
                 gradeLevel: _selectedGradeLevel,
               ),
-              onClearGrade: () => _applyFilters(
-                topicId: _selectedTopicId,
-                topicName: _selectedTopicName,
-                year: _selectedYear,
-                gradeLevel: null,
-              ),
-              onClearAll: () => _applyFilters(),
             ),
           ],
           if (_selectedTopicId != null) ...[
@@ -815,12 +822,12 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                     Expanded(
                       child: Text(
                         'Study Short Notes for ${_selectedTopicName ?? 'this topic'}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.headlineDark,
-                        ),
+                        ).responsive(context),
                       ),
                     ),
                     const Icon(
@@ -834,34 +841,25 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             ),
           ],
           if (hasQuestionQuery) ...[
-            if (_isFilteringQuestions)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.brandPrimary,
-                  ),
-                ),
-              )
-            else if (_filterError != null)
+            if (widget.subjectId != null && widget.subjectId!.isNotEmpty) ...[
+              _buildCustomExamCard(context),
+            ],
+            if (_filterError != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  _filterError!,
+                  AppErrorState.friendlyMessage(
+                    _filterError,
+                    fallbackMessage:
+                        'Unable to filter exam questions. Please try again.',
+                  ),
                   style: const TextStyle(
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 12,
                     color: AppColors.error,
-                  ),
+                  ).responsive(context),
                 ),
-              )
-            else if (_filteredQuestions != null &&
-                _filteredQuestions!.isNotEmpty) ...[
-              for (final q in _filteredQuestions!) ...[
-                _buildFilteredQuestionCard(context, q),
-                const SizedBox(height: 10),
-              ],
-            ],
+              ),
           ],
           for (final paper in visiblePapers) ...[
             Padding(
@@ -870,7 +868,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             ),
           ],
           if (visiblePapers.isEmpty &&
-              (_filteredQuestions == null || _filteredQuestions!.isEmpty) &&
+              !hasQuestionQuery &&
               !_isFilteringQuestions)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
@@ -881,7 +879,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 13,
                     color: AppColors.textSecondary,
-                  ),
+                  ).responsive(context),
                 ),
               ),
             ),
@@ -890,18 +888,34 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
     );
   }
 
-  Widget _buildFilteredQuestionCard(
-    BuildContext context,
-    FilteredExamQuestionItem question,
-  ) {
-    final topicId = question.topicId ?? _selectedTopicId;
-    final topicName = question.topicName ?? _selectedTopicName;
+  /// Displays a single clean card representing the custom filtered exam
+  /// (instead of dumping every matching question onto the list screen).
+  Widget _buildCustomExamCard(BuildContext context) {
+    final effectiveLimit = _selectedLimit ?? 10;
+    final topicLabel = (_selectedTopicName != null &&
+            _selectedTopicName!.trim().isNotEmpty)
+        ? _selectedTopicName!.trim()
+        : (_selectedTopicId != null ? 'Selected Topic' : 'All Topics');
+    final yearLabel = _selectedYears.isNotEmpty
+        ? _selectedYears.join(', ')
+        : 'All Years';
+    final subtitleParts = <String>[
+      yearLabel,
+      'Up to $effectiveLimit questions',
+      if (_shuffleQuestions) 'Shuffled',
+    ];
+    final lockedCount = _filteredPage?.lockedExamsCount ?? 0;
 
     return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: AppColors.surfaceWhite,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.containerHigh, width: 1.2),
+        border: Border.all(
+          color: AppColors.orange500.withValues(alpha: 0.4),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -910,127 +924,112 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
           ),
         ],
       ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  [
-                    if (question.examTitle != null &&
-                        question.examTitle!.isNotEmpty)
-                      question.examTitle!,
-                    if (question.year != null) '${question.year}',
-                    if (question.gradeLevel != null)
-                      'Grade ${question.gradeLevel}',
-                    if (topicName != null && topicName.isNotEmpty) topicName,
-                  ].join(' • '),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Custom Filtered Exam',
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyPoppins,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.headlineDark,
+                    height: 1.22,
+                  ).responsive(context),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Topic: $topicLabel',
                   style: const TextStyle(
                     fontFamily: AppTypography.fontFamilyOpenSans,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.brandBlue,
-                  ),
+                  ).responsive(context),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              if (question.access.isLocked || question.access.isPreview)
-                ContentAccessBadge(access: question.access, compact: true),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            question.text,
-            style: const TextStyle(
-              fontFamily: AppTypography.fontFamilyOpenSans,
-              fontSize: 13,
-              height: 1.45,
-              color: AppColors.textPrimary,
+                const SizedBox(height: 3),
+                Text(
+                  subtitleParts.join(' • '),
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ).responsive(context),
+                ),
+                if (lockedCount > 0) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '$lockedCount locked ${lockedCount == 1 ? 'exam' : 'exams'} excluded',
+                    style: const TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.orange900,
+                    ).responsive(context),
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (topicId != null && topicId.isNotEmpty)
-                TextButton.icon(
-                  onPressed: () => showRelatedShortNotesSheet(
-                    context,
-                    topicId: topicId,
-                    topicName: topicName,
-                    subjectId: question.subjectId ?? widget.subjectId,
-                    subjectName: question.subjectName ?? widget.subjectTitle,
-                    gradeLevel: question.gradeLevel ?? _selectedGradeLevel,
-                    service: _alignmentService,
-                  ),
-                  icon: const Icon(
-                    Icons.menu_book_rounded,
-                    size: 15,
-                    color: AppColors.orange900,
-                  ),
-                  label: const Text(
-                    'Short Notes',
-                    style: TextStyle(
-                      fontFamily: AppTypography.fontFamilyOpenSans,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.orange900,
-                    ),
-                  ),
-                ),
-              if (question.examId != null && question.examId!.isNotEmpty) ...[
-                const SizedBox(width: 6),
-                InkWell(
-                  onTap: () async {
-                    if (question.access.requiresPurchase) {
-                      showPurchasePrompt(
+          const SizedBox(width: 10),
+          ElevatedButton(
+            onPressed: _isStartingCustomExam
+                ? null
+                : () async {
+                    setState(() => _isStartingCustomExam = true);
+                    try {
+                      await startAndOpenCustomTopicExam(
                         context,
-                        contentTitle: question.examTitle ?? 'National Exam',
-                        access: question.access,
+                        service: _alignmentService,
+                        subjectId: widget.subjectId!,
+                        subjectName: widget.subjectTitle,
+                        topicId: _selectedTopicId,
+                        topicName: _selectedTopicName,
+                        years: _selectedYears,
+                        gradeLevel: _selectedGradeLevel,
+                        limit: _selectedLimit,
+                        shuffle: _shuffleQuestions,
                       );
-                      return;
-                    }
-                    final qSubjectId = question.subjectId ?? widget.subjectId;
-                    final qSubjectName =
-                        question.subjectName ?? widget.subjectTitle;
-                    final qGrade = question.gradeLevel ?? _selectedGradeLevel;
-                    await context.push(
-                      '${RouteNames.nationalExamAttempt}'
-                      '?examId=${Uri.encodeComponent(question.examId!)}'
-                      '&title=${Uri.encodeComponent(question.examTitle ?? 'National Exam')}'
-                      '&preview=${question.access.isPreview}'
-                      '${qSubjectId != null && qSubjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(qSubjectId)}' : ''}'
-                      '&subjectName=${Uri.encodeComponent(qSubjectName)}'
-                      '${qGrade != null ? '&gradeLevel=$qGrade' : ''}',
-                    );
-                    if (mounted) {
-                      _fetchPapers();
+                    } finally {
+                      if (mounted) {
+                        setState(() => _isStartingCustomExam = false);
+                      }
                     }
                   },
-                  borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.orange500,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              minimumSize: const Size(0, 38),
+            ),
+            child: _isStartingCustomExam
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.orange500,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Text(
-                      'Open Exam',
-                      style: TextStyle(
-                        fontFamily: AppTypography.fontFamilyOpenSans,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
+                  )
+                : Text(
+                    'Start',
+                    style: const TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ).responsive(context),
                   ),
-                ),
-              ],
-            ],
           ),
         ],
       ),
@@ -1073,7 +1072,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                         style: const TextStyle(
                           fontFamily: AppTypography.fontFamilyPoppins,
                           fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: AppColors.textPrimary,
                           height: 1.22,
                           letterSpacing: -0.3,
@@ -1141,13 +1140,13 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             Flexible(
               child: Text(
                 details,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                   color: AppColors.textSecondary,
                   height: 1.25,
-                ),
+                ).responsive(context),
               ),
             ),
           ],
@@ -1172,23 +1171,23 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                   children: [
                     TextSpan(
                       text: details.isEmpty ? '' : '$details • ',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textSecondary,
                         height: 1.25,
-                      ),
+                      ).responsive(context),
                     ),
                     TextSpan(
                       text: 'In Progress',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppColors.brandBlue,
                         height: 1.25,
-                      ),
+                      ).responsive(context),
                     ),
                   ],
                 ),
@@ -1216,15 +1215,15 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                   children: [
                     TextSpan(
                       text: details.isEmpty ? '' : '$details • ',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textSecondary,
                         height: 1.25,
-                      ),
+                      ).responsive(context),
                     ),
-                    const TextSpan(
+                    TextSpan(
                       text: 'Paused',
                       style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
@@ -1232,7 +1231,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                         fontWeight: FontWeight.w500,
                         color: AppColors.orange500,
                         height: 1.25,
-                      ),
+                      ).responsive(context),
                     ),
                   ],
                 ),
@@ -1260,23 +1259,23 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                   children: [
                     TextSpan(
                       text: '${paper.score ?? ''} • ${paper.duration} ',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textSecondary,
                         height: 1.25,
-                      ),
+                      ).responsive(context),
                     ),
                     TextSpan(
                       text: 'Completed',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: AppColors.success,
                         height: 1.25,
-                      ),
+                      ).responsive(context),
                     ),
                   ],
                 ),
@@ -1300,7 +1299,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: const Color(0xFFFDBA74)),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
@@ -1316,7 +1315,7 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFFC2410C),
-                ),
+                ).responsive(context),
               ),
             ],
           ),
@@ -1335,14 +1334,14 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: const Color(0xFFBFDBFE)),
           ),
-          child: const Text(
+          child: Text(
             'Preview',
             style: TextStyle(
               fontFamily: AppTypography.fontFamilyOpenSans,
               fontSize: 13,
               fontWeight: FontWeight.w700,
               color: Color(0xFF2563EB),
-            ),
+            ).responsive(context),
           ),
         ),
       );
@@ -1361,12 +1360,12 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             ),
             child: Text(
               'Start',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: Colors.white,
-              ),
+              ).responsive(context),
             ),
           ),
         );
@@ -1391,12 +1390,12 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
             ),
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF1E5BB0),
-              ),
+              ).responsive(context),
             ),
           ),
         );
@@ -1415,14 +1414,14 @@ class _SubjectExamsScreenState extends State<SubjectExamsScreen> {
                 width: 1.4,
               ),
             ),
-            child: const Text(
+            child: Text(
               'Review',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF1E5BB0),
-              ),
+              ).responsive(context),
             ),
           ),
         );

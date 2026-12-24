@@ -5,6 +5,7 @@ import '../../../core/cache/cache_response.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/network/app_failure.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../models/national_exam_dashboard_model.dart';
 import '../models/national_exam_models.dart';
@@ -131,12 +132,12 @@ class NationalExamService {
         );
         if (data != null) return NationalExamDashboardModel.fromJson(data);
       }
-      throw Exception('Unexpected response format from exam dashboard');
+      throw const AppFailure(
+        'Failed to load exam dashboard',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to load exam dashboard');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to load exam dashboard');
     }
   }
 
@@ -160,10 +161,7 @@ class NationalExamService {
       }
       return [];
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to load exam subjects');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to load exam subjects');
     }
   }
 
@@ -193,10 +191,10 @@ class NationalExamService {
       }
       return [];
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to load exams for subject');
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to load exams for subject',
+      );
     }
   }
 
@@ -218,12 +216,28 @@ class NationalExamService {
         );
         if (map != null) return ExamAttempt.fromJson(map);
       }
-      throw Exception('Failed to start exam attempt');
+      throw const AppFailure(
+        'Failed to start exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to start exam');
+      final dataMap = ApiResponse.asMap(e.response?.data);
+      if (e.response?.statusCode == 403 &&
+          (dataMap?['isPurchaseRequired'] == true)) {
+        final msg =
+            AppFailure.extractBackendMessage(e.response?.data) ??
+            e.message ??
+            'Purchase required to start this exam.';
+        double? parsePrice(dynamic value) =>
+            value is num ? value.toDouble() : double.tryParse('$value');
+        throw ExamLockedException(
+          message: msg,
+          perExamPrice: parsePrice(dataMap?['perExamPrice']),
+          shortNotesPrice: parsePrice(dataMap?['shortNotesPrice']),
+          currency: dataMap?['currency']?.toString() ?? 'ETB',
+        );
+      }
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to start exam');
     }
   }
 
@@ -293,12 +307,12 @@ class NationalExamService {
           return ExamResultReview.fromJson(map);
         }
       }
-      throw Exception('Failed to submit exam attempt');
+      throw const AppFailure(
+        'Failed to submit exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to submit exam');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to submit exam');
     }
   }
 
@@ -347,12 +361,12 @@ class NationalExamService {
           return parsed;
         }
       }
-      throw Exception('Failed to fetch exam results');
+      throw const AppFailure(
+        'Failed to fetch exam results',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to load exam result');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to load exam result');
     }
   }
 
@@ -388,12 +402,12 @@ class NationalExamService {
           return AttemptStateResponse.fromJson(map);
         }
       }
-      throw Exception('Failed to pause exam attempt');
+      throw const AppFailure(
+        'Failed to pause exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to pause exam');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to pause exam');
     }
   }
 
@@ -415,12 +429,12 @@ class NationalExamService {
           return AttemptStateResponse.fromJson(map);
         }
       }
-      throw Exception('Failed to resume exam attempt');
+      throw const AppFailure(
+        'Failed to resume exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to resume exam');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to resume exam');
     }
   }
 
@@ -442,12 +456,12 @@ class NationalExamService {
           return ExamAttempt.fromJson(map);
         }
       }
-      throw Exception('Failed to retake exam');
+      throw const AppFailure(
+        'Failed to retake exam',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map<String, dynamic>
-          ? (e.response?.data['message'] ?? e.message)
-          : e.message;
-      throw Exception(msg ?? 'Failed to retake exam');
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to retake exam');
     }
   }
 
@@ -456,17 +470,21 @@ class NationalExamService {
     int? gradeLevel,
     String? stream,
   }) async {
-    final response = await _apiClient.client.get(
-      ApiEndpoints.nationalExamsYears,
-      queryParameters: {
-        'gradeLevel': ?gradeLevel,
-        if (stream != null && stream.isNotEmpty) 'stream': stream,
-      },
-    );
-    return ApiResponse.resourceList(
-      response.data,
-      keys: const ['years', 'items', 'results'],
-    ).map(ApiResponse.asMap).whereType<Map<String, dynamic>>().toList();
+    try {
+      final response = await _apiClient.client.get(
+        ApiEndpoints.nationalExamsYears,
+        queryParameters: {
+          'gradeLevel': ?gradeLevel,
+          if (stream != null && stream.isNotEmpty) 'stream': stream,
+        },
+      );
+      return ApiResponse.resourceList(
+        response.data,
+        keys: const ['years', 'items', 'results'],
+      ).map(ApiResponse.asMap).whereType<Map<String, dynamic>>().toList();
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to load exam years');
+    }
   }
 
   /// GET /national-exams/years/:year/exams
@@ -475,47 +493,65 @@ class NationalExamService {
     int? gradeLevel,
     String? stream,
   }) async {
-    final response = await _apiClient.client.get(
-      ApiEndpoints.nationalExamsByYear(year),
-      queryParameters: {
-        'gradeLevel': ?gradeLevel,
-        if (stream != null && stream.isNotEmpty) 'stream': stream,
-      },
-    );
-    return ApiResponse.resourceList(
-          response.data,
-          keys: const ['exams', 'items', 'results'],
-        )
-        .map(ApiResponse.asMap)
-        .whereType<Map<String, dynamic>>()
-        .map(ExamPaperItem.fromJson)
-        .toList();
+    try {
+      final response = await _apiClient.client.get(
+        ApiEndpoints.nationalExamsByYear(year),
+        queryParameters: {
+          'gradeLevel': ?gradeLevel,
+          if (stream != null && stream.isNotEmpty) 'stream': stream,
+        },
+      );
+      return ApiResponse.resourceList(
+            response.data,
+            keys: const ['exams', 'items', 'results'],
+          )
+          .map(ApiResponse.asMap)
+          .whereType<Map<String, dynamic>>()
+          .map(ExamPaperItem.fromJson)
+          .toList();
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to load exams for $year',
+      );
+    }
   }
 
   /// POST /national-exams/purchases. Returns the server purchase request.
   Future<Map<String, dynamic>> createPurchaseRequest(
     Map<String, dynamic> body,
   ) async {
-    final response = await _apiClient.client.post(
-      ApiEndpoints.nationalExamPurchases,
-      data: body,
-    );
-    return ApiResponse.resourceMap(
-          response.data,
-          keys: const ['purchase', 'request'],
-        ) ??
-        const {};
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.nationalExamPurchases,
+        data: body,
+      );
+      return ApiResponse.resourceMap(
+            response.data,
+            keys: const ['purchase', 'request'],
+          ) ??
+          const {};
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to create purchase request',
+      );
+    }
   }
 
   /// GET /national-exams/purchases
   Future<List<Map<String, dynamic>>> getPurchases() async {
-    final response = await _apiClient.client.get(
-      ApiEndpoints.nationalExamPurchases,
-    );
-    return ApiResponse.resourceList(
-      response.data,
-      keys: const ['purchases', 'items', 'results'],
-    ).map(ApiResponse.asMap).whereType<Map<String, dynamic>>().toList();
+    try {
+      final response = await _apiClient.client.get(
+        ApiEndpoints.nationalExamPurchases,
+      );
+      return ApiResponse.resourceList(
+        response.data,
+        keys: const ['purchases', 'items', 'results'],
+      ).map(ApiResponse.asMap).whereType<Map<String, dynamic>>().toList();
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to load purchases');
+    }
   }
 
   /// POST /national-exams/:examId/retake

@@ -15,6 +15,7 @@ import '../../features/common/screens/onboarding_screen.dart';
 import '../../features/authentication/screens/register_screen.dart';
 import '../../features/common/screens/splash_screen.dart';
 import '../../features/kg/screens/kg_home_screen.dart';
+import '../../features/grades/screens/custom_exam_history_screen.dart';
 import '../../features/grades/screens/exam_simulator_screen.dart';
 import '../../features/grades/screens/national_exam_attempt_screen.dart';
 import '../../features/grades/screens/national_exam_result_screen.dart';
@@ -362,6 +363,22 @@ class AppRouter {
             preview: preview,
             initialAttempt: initialAttempt,
             isCustomExam: isCustomExam,
+            subjectId: subjectId,
+            subjectName: subjectName,
+            gradeLevel: gradeLevel,
+          );
+        },
+      ),
+      GoRoute(
+        path: RouteNames.customExamHistory,
+        name: 'customExamHistory',
+        builder: (context, state) {
+          final subjectId = state.uri.queryParameters['subjectId'];
+          final subjectName = state.uri.queryParameters['subjectName'];
+          final gradeLevel = int.tryParse(
+            state.uri.queryParameters['gradeLevel'] ?? '',
+          );
+          return CustomExamHistoryScreen(
             subjectId: subjectId,
             subjectName: subjectName,
             gradeLevel: gradeLevel,

@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
@@ -26,9 +27,14 @@ Future<void> startAndOpenCustomTopicExam(
   String? topicName,
   int? gradeLevel,
   int? year,
+  List<int>? years,
+  int? limit,
+  bool shuffle = false,
+  int? durationMinutes,
 }) async {
+  final hasYear = year != null || (years != null && years.isNotEmpty);
   if (subjectId.trim().isEmpty ||
-      ((topicId == null || topicId.trim().isEmpty) && year == null)) {
+      ((topicId == null || topicId.trim().isEmpty) && !hasYear)) {
     AppSnackBar.showError(
       context,
       'Subject and topic details are required to start topic practice.',
@@ -41,7 +47,11 @@ Future<void> startAndOpenCustomTopicExam(
       subjectId: subjectId,
       topicId: topicId,
       year: year,
+      years: years,
       gradeLevel: gradeLevel,
+      limit: limit,
+      shuffle: shuffle,
+      durationMinutes: durationMinutes,
     );
     if (!context.mounted) return;
 
@@ -86,16 +96,28 @@ Future<void> startAndOpenCustomTopicExam(
       access: const ContentAccess(state: ContentAccessState.locked),
     );
     if (context.mounted && e.message.isNotEmpty) {
-      AppSnackBar.showError(context, e.message);
+      AppSnackBar.showError(
+        context,
+        AppErrorState.friendlyMessage(e, fallbackMessage: e.message),
+      );
     }
   } on CustomExamEmptyException catch (e) {
     if (!context.mounted) return;
-    AppSnackBar.showError(context, e.message);
+    AppSnackBar.showError(
+      context,
+      AppErrorState.friendlyMessage(
+        e,
+        fallbackMessage: 'No practice questions match the selected filters.',
+      ),
+    );
   } catch (e) {
     if (!context.mounted) return;
     AppSnackBar.showError(
       context,
-      e.toString().replaceFirst('Exception: ', ''),
+      AppErrorState.friendlyMessage(
+        e,
+        fallbackMessage: 'Unable to start topic practice exam. Please try again.',
+      ),
     );
   }
 }
@@ -329,9 +351,11 @@ Future<void> openRecommendedShortNote(
 class ActiveFilterChipsBar extends StatelessWidget {
   final String? topicName;
   final int? year;
+  final List<int>? years;
   final int? gradeLevel;
   final VoidCallback? onClearTopic;
   final VoidCallback? onClearYear;
+  final ValueChanged<int>? onClearSpecificYear;
   final VoidCallback? onClearGrade;
   final VoidCallback onClearAll;
 
@@ -339,18 +363,23 @@ class ActiveFilterChipsBar extends StatelessWidget {
     super.key,
     this.topicName,
     this.year,
+    this.years,
     this.gradeLevel,
     this.onClearTopic,
     this.onClearYear,
+    this.onClearSpecificYear,
     this.onClearGrade,
     required this.onClearAll,
   });
 
   @override
   Widget build(BuildContext context) {
+    final effectiveYears = (years != null && years!.isNotEmpty)
+        ? years!
+        : (year != null ? <int>[year!] : const <int>[]);
     final hasAny =
         (topicName != null && topicName!.isNotEmpty) ||
-        year != null ||
+        effectiveYears.isNotEmpty ||
         gradeLevel != null;
     if (!hasAny) return const SizedBox.shrink();
 
@@ -366,8 +395,13 @@ class ActiveFilterChipsBar extends StatelessWidget {
               label: 'Topic: $topicName',
               onRemove: onClearTopic,
             ),
-          if (year != null)
-            _FilterBadgeChip(label: 'Year: $year', onRemove: onClearYear),
+          for (final y in effectiveYears)
+            _FilterBadgeChip(
+              label: 'Year: $y',
+              onRemove: onClearSpecificYear != null
+                  ? () => onClearSpecificYear!(y)
+                  : onClearYear,
+            ),
           if (gradeLevel != null)
             _FilterBadgeChip(
               label: 'Grade $gradeLevel',
@@ -446,18 +480,24 @@ class TopicFilterSelection {
   final String? topicId;
   final String? topicName;
   final int? year;
+  final List<int> years;
   final int? gradeLevel;
+  final int? limit;
+  final bool shuffle;
 
   const TopicFilterSelection({
     this.topicId,
     this.topicName,
     this.year,
+    this.years = const [],
     this.gradeLevel,
+    this.limit,
+    this.shuffle = false,
   });
 }
 
 /// Opens a clean modal bottom sheet allowing filtering by Curriculum Topic,
-/// Exam Year, and Grade Level (using only options returned by backend).
+/// Exam Year(s), and Grade Level (using only options returned by backend).
 Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
   BuildContext context, {
   required List<CurriculumTopic> topics,
@@ -465,7 +505,12 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
   required List<int> grades,
   String? selectedTopicId,
   int? selectedYear,
+  List<int>? selectedYears,
   int? selectedGradeLevel,
+  int? selectedLimit,
+  bool shuffle = false,
+  bool allowMultipleYears = false,
+  bool showCustomExamOptions = false,
   bool showGrades = true,
   bool showYears = true,
 }) {
@@ -487,8 +532,15 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
           }
         }
       }
-      int? year = selectedYear;
+      final pickedYears = <int>{
+        if (selectedYears != null && selectedYears.isNotEmpty)
+          ...selectedYears
+        else
+          ?selectedYear,
+      };
       int? grade = selectedGradeLevel;
+      int? limit = selectedLimit;
+      bool shouldShuffle = shuffle;
 
       return StatefulBuilder(
         builder: (ctx, setSheetState) {
@@ -503,14 +555,14 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Filter Content',
                           style: TextStyle(
                             fontFamily: AppTypography.fontFamilyPoppins,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: AppColors.headlineDark,
-                          ),
+                          ).responsive(ctx),
                         ),
                         TextButton(
                           onPressed: () {
@@ -518,28 +570,28 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                               const TopicFilterSelection(),
                             );
                           },
-                          child: const Text(
+                          child: Text(
                             'Reset',
                             style: TextStyle(
                               fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: AppColors.orange900,
-                            ),
+                            ).responsive(ctx),
                           ),
                         ),
                       ],
                     ),
                     if (showGrades && grades.isNotEmpty) ...[
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'Grade Level',
                         style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textSecondary,
-                        ),
+                        ).responsive(ctx),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -560,7 +612,7 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                               color: selected
                                   ? AppColors.buttonTextBrown
                                   : AppColors.headlineDark,
-                            ),
+                            ).responsive(ctx),
                             onSelected: (val) {
                               setSheetState(() {
                                 grade = val ? g : null;
@@ -572,63 +624,97 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                     ],
                     if (showYears && years.isNotEmpty) ...[
                       const SizedBox(height: 14),
-                      const Text(
-                        'Exam Year',
+                      Text(
+                        allowMultipleYears
+                            ? 'Exam Years (Select one or more)'
+                            : 'Exam Year',
                         style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textSecondary,
-                        ),
+                        ).responsive(ctx),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
-                        children: years.map((y) {
-                          final selected = year == y;
-                          return ChoiceChip(
-                            label: Text('$y'),
-                            selected: selected,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('All Years'),
+                            selected: pickedYears.isEmpty,
                             selectedColor: const Color(0xFFFFDBCA),
                             labelStyle: TextStyle(
                               fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 12,
-                              fontWeight: selected
+                              fontWeight: pickedYears.isEmpty
                                   ? FontWeight.w700
                                   : FontWeight.w500,
-                              color: selected
+                              color: pickedYears.isEmpty
                                   ? AppColors.buttonTextBrown
                                   : AppColors.headlineDark,
-                            ),
-                            onSelected: (val) {
+                            ).responsive(ctx),
+                            onSelected: (_) {
                               setSheetState(() {
-                                year = val ? y : null;
+                                pickedYears.clear();
                               });
                             },
-                          );
-                        }).toList(),
+                          ),
+                          ...years.map((y) {
+                            final selected = pickedYears.contains(y);
+                            return ChoiceChip(
+                              label: Text('$y'),
+                              selected: selected,
+                              selectedColor: const Color(0xFFFFDBCA),
+                              labelStyle: TextStyle(
+                                fontFamily: AppTypography.fontFamilyOpenSans,
+                                fontSize: 12,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? AppColors.buttonTextBrown
+                                    : AppColors.headlineDark,
+                              ).responsive(ctx),
+                              onSelected: (val) {
+                                setSheetState(() {
+                                  if (allowMultipleYears) {
+                                    if (val) {
+                                      pickedYears.add(y);
+                                    } else {
+                                      pickedYears.remove(y);
+                                    }
+                                  } else {
+                                    pickedYears
+                                      ..clear()
+                                      ..addAll(val ? <int>[y] : const <int>[]);
+                                  }
+                                });
+                              },
+                            );
+                          }),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'Curriculum Topic',
                       style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textSecondary,
-                      ),
+                      ).responsive(ctx),
                     ),
                     const SizedBox(height: 8),
                     if (topics.isEmpty)
-                      const Text(
+                      Text(
                         'No curriculum topics available for this selection.',
                         style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           color: AppColors.textSecondary,
-                        ),
+                        ).responsive(ctx),
                       )
                     else
                       Wrap(
@@ -637,8 +723,12 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                         children: topics.map((t) {
                           final selected =
                               topicId != null && t.id == topicId;
+                          final label =
+                              (t.questionCount != null && t.questionCount! > 0)
+                              ? '${t.name} (${t.questionCount})'
+                              : t.name;
                           return ChoiceChip(
-                            label: Text(t.name),
+                            label: Text(label),
                             selected: selected,
                             selectedColor: const Color(0xFFFFDBCA),
                             labelStyle: TextStyle(
@@ -650,7 +740,7 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                               color: selected
                                   ? AppColors.buttonTextBrown
                                   : AppColors.headlineDark,
-                            ),
+                            ).responsive(ctx),
                             onSelected: (val) {
                               setSheetState(() {
                                 if (val) {
@@ -665,18 +755,84 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                           );
                         }).toList(),
                       ),
+                    if (showCustomExamOptions) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        'Custom Exam Question Limit',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontFamilyOpenSans,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ).responsive(ctx),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: const <int?>[null, 10, 20, 30, 50].map((val) {
+                          final selected = limit == val;
+                          return ChoiceChip(
+                            label: Text(
+                              val == null
+                                  ? 'Up to 10 questions'
+                                  : 'Up to $val questions',
+                            ),
+                            selected: selected,
+                            selectedColor: const Color(0xFFFFDBCA),
+                            labelStyle: TextStyle(
+                              fontFamily: AppTypography.fontFamilyOpenSans,
+                              fontSize: 12,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected
+                                  ? AppColors.buttonTextBrown
+                                  : AppColors.headlineDark,
+                            ).responsive(ctx),
+                            onSelected: (_) {
+                              setSheetState(() => limit = val);
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 6),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        activeTrackColor: AppColors.orange500,
+                        title: Text(
+                          'Shuffle Questions',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontFamilyOpenSans,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.headlineDark,
+                          ).responsive(ctx),
+                        ),
+                        value: shouldShuffle,
+                        onChanged: (v) {
+                          setSheetState(() => shouldShuffle = v);
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
                       height: 44,
                       child: ElevatedButton(
                         onPressed: () {
+                          final sortedYears = pickedYears.toList()..sort();
                           Navigator.of(sheetCtx).pop(
                             TopicFilterSelection(
                               topicId: topicId,
                               topicName: topicName,
-                              year: year,
+                              year: sortedYears.length == 1
+                                  ? sortedYears.first
+                                  : null,
+                              years: sortedYears,
                               gradeLevel: grade,
+                              limit: limit,
+                              shuffle: shouldShuffle,
                             ),
                           );
                         },
@@ -688,13 +844,13 @@ Future<TopicFilterSelection?> showMultiCriteriaFilterSheet(
                             borderRadius: BorderRadius.circular(22),
                           ),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Apply Filters',
                           style: TextStyle(
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                          ),
+                          ).responsive(ctx),
                         ),
                       ),
                     ),
@@ -1054,7 +1210,11 @@ Future<void> showRelatedShortNotesSheet(
                     )
                   else if (snapshot.hasError)
                     Text(
-                      snapshot.error.toString().replaceFirst('Exception: ', ''),
+                      AppErrorState.friendlyMessage(
+                        snapshot.error,
+                        fallbackMessage:
+                            'Unable to load related short notes. Please try again.',
+                      ),
                       style: const TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 12.5,

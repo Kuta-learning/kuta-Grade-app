@@ -11,11 +11,14 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
+import '../models/content_access.dart';
 import '../models/national_exam_models.dart';
 import '../services/national_exam_service.dart';
 import '../services/topic_alignment_service.dart';
+import '../widgets/content_access_badge.dart';
 import '../widgets/topic_alignment_widgets.dart';
 
 /// Takes a national-exam attempt using the authenticated national-exam API.
@@ -80,7 +83,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   bool _wasPausedBeforeStudy = false;
   int _paletteSection = 0;
   static const int _paletteSectionSize = 25;
-  String? _errorMessage;
+  Object? _error;
   String? _saveError;
 
   // TEMP IMAGE DIAGNOSTIC START
@@ -138,6 +141,9 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   bool get _isCustomExam =>
       widget.isCustomExam || (_attempt?.isCustomExam ?? false);
 
+  bool get _isPreview =>
+      widget.preview || (_attempt?.isPreview ?? false);
+
   @override
   void initState() {
     super.initState();
@@ -151,7 +157,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
-    if (!_isSubmitted && !widget.preview && !_isCustomExam) {
+    if (!_isSubmitted && !_isPreview && !_isCustomExam) {
       unawaited(_saveProgress());
     }
     super.dispose();
@@ -168,7 +174,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     _timer?.cancel();
     setState(() {
       _isLoading = true;
-      _errorMessage = null;
+      _error = null;
       _saveError = null;
       _currentQuestionIndex = 0;
       _paletteSection = 0;
@@ -178,7 +184,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       final attempt =
           widget.initialAttempt ??
           await _service.startExamAttempt(widget.examId);
-      if (attempt.attemptId.isEmpty && !widget.preview) {
+      if (attempt.attemptId.isEmpty && !widget.preview && !attempt.isPreview) {
         throw Exception('The server did not return an exam attempt.');
       }
 
@@ -244,7 +250,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         _isPaused = attempt.isPaused;
       });
       // If the attempt was previously paused on the server, resume it now so timer ticks
-      if (!widget.preview &&
+      if (!_isPreview &&
           !_isCustomExam &&
           attempt.isPaused &&
           attempt.attemptId.isNotEmpty) {
@@ -259,12 +265,27 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         } catch (_) {}
       }
 
-      if (!widget.preview) _startCountdown();
+      if (!_isPreview) _startCountdown();
+    } on ExamLockedException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = error;
+      });
+      await showPurchasePrompt(
+        context,
+        contentTitle: widget.title,
+        access: ContentAccess(
+          state: ContentAccessState.locked,
+          price: error.perExamPrice,
+          currency: error.currency,
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = error.toString().replaceFirst('Exception: ', '');
+        _error = error;
       });
     }
   }
@@ -302,7 +323,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   Future<void> _saveProgress() async {
-    if (widget.preview || _isCustomExam) return;
+    if (_isPreview || _isCustomExam) return;
     final attempt = _attempt;
     if (attempt == null ||
         attempt.attemptId.isEmpty ||
@@ -333,7 +354,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   void _selectOption(String questionId, String optionId) {
-    if (widget.preview) return;
+    if (_isPreview) return;
     if (_isPaused) {
       _showPausedPrompt();
       return;
@@ -346,7 +367,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   void _clearSelection(String questionId) {
-    if (widget.preview) return;
+    if (_isPreview) return;
     if (_isPaused) {
       _showPausedPrompt();
       return;
@@ -359,7 +380,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   void _toggleFlag(String questionId) {
-    if (widget.preview) return;
+    if (_isPreview) return;
     if (_isPaused) {
       _showPausedPrompt();
       return;
@@ -426,24 +447,24 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             Expanded(
               child: Text(
                 'Exam Paused',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyPoppins,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
             ),
           ],
         ),
         content: Text(
           'Your progress is saved and the timer is paused. Take a break and resume when you\'re ready.',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
             height: 1.5,
             color: AppColors.textSecondary,
-          ),
+          ).responsive(context),
         ),
         actions: [
           OutlinedButton(
@@ -460,13 +481,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             ),
-            child: const Text(
+            child: Text(
               'Submit Now',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-              ),
+              ).responsive(context),
             ),
           ),
           OutlinedButton(
@@ -483,13 +504,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             ),
-            child: const Text(
+            child: Text(
               'Resume Exam',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-              ),
+              ).responsive(context),
             ),
           ),
         ],
@@ -546,7 +567,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Text(
                 'Submit Exam?',
                 style: TextStyle(
@@ -554,7 +575,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
             ),
           ],
@@ -563,12 +584,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           unanswered > 0
               ? '$unanswered of ${attempt.questions.length} questions remain unanswered. Are you sure you want to finalize and grade your attempt?'
               : 'All questions have been answered. Ready to submit?',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
             height: 1.5,
             color: AppColors.textSecondary,
-          ),
+          ).responsive(context),
         ),
         actions: [
           OutlinedButton(
@@ -582,13 +603,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             ),
-            child: const Text(
+            child: Text(
               'Keep Working',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-              ),
+              ).responsive(context),
             ),
           ),
           ElevatedButton(
@@ -602,13 +623,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             ),
-            child: const Text(
+            child: Text(
               'Submit',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-              ),
+              ).responsive(context),
             ),
           ),
         ],
@@ -675,12 +696,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             Expanded(
               child: Text(
                 'Leave Exam?',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyPoppins,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
             ),
           ],
@@ -689,12 +710,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           pausesOnLeave
               ? 'Your progress will be saved and the exam will be paused. You can resume at any time from Exam Simulator.'
               : 'Your progress will be saved. You can resume at any time from Exam Simulator.',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
             height: 1.5,
             color: AppColors.textSecondary,
-          ),
+          ).responsive(context),
         ),
         actions: [
           OutlinedButton(
@@ -708,13 +729,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            child: const Text(
+            child: Text(
               'Stay',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-              ),
+              ).responsive(context),
             ),
           ),
           ElevatedButton(
@@ -728,13 +749,13 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            child: const Text(
+            child: Text(
               'Leave',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-              ),
+              ).responsive(context),
             ),
           ),
         ],
@@ -743,7 +764,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   Future<void> _submitAttempt() async {
-    if (widget.preview) {
+    if (_isPreview) {
       if (mounted) context.pop();
       return;
     }
@@ -753,7 +774,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     _timer?.cancel();
     setState(() {
       _isSubmitting = true;
-      _errorMessage = null;
+      _error = null;
     });
 
     await _saveProgress();
@@ -810,7 +831,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorMessage = error.toString().replaceFirst('Exception: ', '');
+        _error = error;
       });
       _startCountdown();
     }
@@ -819,7 +840,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   /// Pauses locally and on the server before leaving or when the app is
   /// backgrounded so the attempt timer cannot keep running server-side.
   Future<void> _autoPauseAttempt() async {
-    if (widget.preview ||
+    if (_isPreview ||
         _isPaused ||
         _isAutoPausing ||
         _isSubmitting ||
@@ -861,7 +882,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   Future<void> _handleLeaveRequest() async {
-    if (widget.preview) {
+    if (_isPreview) {
       if (mounted) context.pop();
       return;
     }
@@ -891,7 +912,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                   child: const DotLottieLoadingWidget(),
                 ),
               )
-            : _errorMessage != null && _attempt == null
+            : _error != null && _attempt == null
             ? _buildErrorState()
             : _buildAttemptContent(),
       ),
@@ -912,12 +933,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         widget.title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: AppTypography.fontFamilyPoppins,
           fontWeight: FontWeight.w600,
           fontSize: 16.5,
           color: Colors.white,
-        ),
+        ).responsive(context),
       ),
       actions: [
         if (_isSaving)
@@ -946,11 +967,11 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               icon: const Icon(Icons.image_search_rounded, size: 20),
               label: Text(
                 'IMG ${_debugImageQuestionIndices.length}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                ),
+                ).responsive(context),
               ),
             ),
           ),
@@ -960,57 +981,10 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              size: 48,
-              color: AppColors.error,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Unable to start this exam',
-              style: const TextStyle(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: AppColors.headlineDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _errorMessage ?? 'Please try again.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AppTypography.fontFamilyOpenSans,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: _startOrResumeAttempt,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Try Again'),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF1E5BB0),
-                side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return AppErrorState(
+      title: 'Unable to start this exam',
+      error: _error,
+      onRetry: _startOrResumeAttempt,
     );
   }
 
@@ -1032,12 +1006,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               Text(
                 'No questions are available for this exam.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyPoppins,
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
             ],
           ),
@@ -1062,7 +1036,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     // Real attempts track completion by answered questions, not by the
     // question currently being viewed. Previews are read-only, so they keep
     // browsing progress instead.
-    final progress = widget.preview
+    final progress = _isPreview
         ? (_currentQuestionIndex + 1) / totalQuestions
         : answeredCount / totalQuestions;
     final progressValue = progress.clamp(0.0, 1.0).toDouble();
@@ -1074,7 +1048,42 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 1. Full exams have a timer; previews are read-only samples.
-          if (widget.preview) _buildPreviewBanner() else _buildTimerCard(),
+          if (_isPreview) _buildPreviewBanner() else _buildTimerCard(),
+          if (_isCustomExam && (attempt.lockedExamsCount ?? 0) > 0) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF7ED),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFDBA74)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 16,
+                    color: AppColors.orange900,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${attempt.lockedExamsCount} matching paid ${attempt.lockedExamsCount == 1 ? 'exam was' : 'exams were'} excluded because they are locked.',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12,
+                        height: 1.35,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.orange900,
+                      ).responsive(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
 
           // 2. Question Indicator & Progress Bar
@@ -1083,21 +1092,21 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             children: [
               Text(
                 'Question ${_currentQuestionIndex + 1} of $totalQuestions',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: Color(0xFF1E293B),
-                ),
+                ).responsive(context),
               ),
               Text(
                 '$percentComplete% Complete',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF2563EB),
-                ),
+                ).responsive(context),
               ),
             ],
           ),
@@ -1115,7 +1124,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           ),
           const SizedBox(height: 14),
 
-          if (!widget.preview) ...[
+          if (!_isPreview) ...[
             // 3. Action Pills (Flagged & Pause/Resume)
             Row(
               children: [
@@ -1128,23 +1137,26 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               const SizedBox(height: 10),
               Text(
                 _saveError!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 12,
                   color: AppColors.error,
-                ),
+                ).responsive(context),
               ),
             ],
           ],
-          if (_errorMessage != null) ...[
+          if (_error != null) ...[
             const SizedBox(height: 10),
             Text(
-              _errorMessage!,
-              style: const TextStyle(
+              AppErrorState.friendlyMessage(
+                _error,
+                fallbackMessage: 'Unable to submit exam. Please try again.',
+              ),
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 12,
                 color: AppColors.error,
-              ),
+              ).responsive(context),
             ),
           ],
           const SizedBox(height: 16),
@@ -1193,7 +1205,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           const SizedBox(height: 24),
 
           // 8. Question Palette Component
-          if (!widget.preview)
+          if (!_isPreview)
             _buildQuestionPalette(
               totalQuestions: totalQuestions,
               answeredCount: answeredCount,
@@ -1219,7 +1231,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFBFDBFE)),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.visibility_outlined, color: Color(0xFF2563EB)),
@@ -1232,7 +1244,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                 fontSize: 13,
                 height: 1.45,
                 color: Color(0xFF1E40AF),
-              ),
+              ).responsive(context),
             ),
           ),
         ],
@@ -1253,32 +1265,51 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Ready for the complete exam?',
             style: TextStyle(
               fontFamily: AppTypography.fontFamilyPoppins,
               fontSize: 16,
               fontWeight: FontWeight.w700,
               color: AppColors.headlineDark,
-            ),
+            ).responsive(context),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Purchase this exam to unlock all questions, answers, explanations, and practice mode.',
             style: TextStyle(
               fontFamily: AppTypography.fontFamilyOpenSans,
               fontSize: 13,
               height: 1.45,
               color: AppColors.textSecondary,
-            ),
+            ).responsive(context),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => context.pop(),
+              onPressed: () => context.push(RouteNames.payments),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF1E5BB0),
+                side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+              ),
               icon: const Icon(Icons.shopping_bag_outlined, size: 17),
-              label: const Text('View purchase options'),
+              label: Text(
+                'View purchase options',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyOpenSans,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ).responsive(context),
+              ),
             ),
           ),
         ],
@@ -1322,21 +1353,21 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                 children: [
                   Text(
                     'Remaining',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTypography.fontFamilyOpenSans,
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       color: Color(0xFF64748B),
-                    ),
+                    ).responsive(context),
                   ),
                   Text(
                     _formatRemainingTime(_remainingSeconds),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTypography.fontFamilyOpenSans,
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF1E293B),
-                    ),
+                    ).responsive(context),
                   ),
                 ],
               ),
@@ -1352,12 +1383,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               const SizedBox(width: 4),
               Text(
                 _formatElapsedTime(elapsedSeconds),
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyOpenSans,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF2563EB),
-                ),
+                ).responsive(context),
               ),
             ],
           ),
@@ -1366,50 +1397,41 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     );
   }
 
-  /// Peach Flag pill button
+  /// Outlined Flag button matching the Pause button and design system.
   Widget _buildFlagPill(bool isFlagged, VoidCallback onTap) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: isFlagged
-                ? const Color(0xFFFFECE5)
-                : const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isFlagged
-                  ? const Color(0xFFFDBA74)
-                  : const Color(0xFFE2E8F0),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.flag_rounded,
-                size: 16,
-                color: isFlagged
-                    ? const Color(0xFFC2410C)
-                    : const Color(0xFF64748B),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                isFlagged ? 'Flagged' : 'Flag Question',
-                style: TextStyle(
-                  fontFamily: AppTypography.fontFamilyOpenSans,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: isFlagged
-                      ? const Color(0xFFC2410C)
-                      : const Color(0xFF64748B),
-                ),
-              ),
-            ],
-          ),
+    final borderColor = isFlagged
+        ? AppColors.orange500
+        : const Color(0xFF1E5BB0);
+    final bgColor = isFlagged
+        ? AppColors.orange500.withValues(alpha: 0.1)
+        : Colors.white;
+    final fgColor = isFlagged
+        ? AppColors.orange500
+        : const Color(0xFF1E5BB0);
+
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(
+        isFlagged ? Icons.flag_rounded : Icons.outlined_flag_rounded,
+        size: 17,
+      ),
+      label: Text(
+        isFlagged ? 'Flagged' : 'Flag Question',
+        style: TextStyle(
+          fontFamily: AppTypography.fontFamilyOpenSans,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ).responsive(context),
+      ),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: bgColor,
+        foregroundColor: fgColor,
+        side: BorderSide(color: borderColor, width: 1.4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        minimumSize: const Size(0, 36),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
     );
@@ -1446,7 +1468,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: color,
-                ),
+                ).responsive(context),
               ),
             ],
           ),
@@ -1564,7 +1586,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               option: question.options[index],
               fallbackLabel: String.fromCharCode(65 + index),
               isSelected: question.options[index].id == selectedOptionId,
-              onTap: widget.preview
+              onTap: _isPreview
                   ? null
                   : () =>
                         _selectOption(question.id, question.options[index].id),
@@ -1572,7 +1594,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             if (index != question.options.length - 1)
               const SizedBox(height: 10),
           ],
-          if (!widget.preview && selectedOptionId != null) ...[
+          if (!_isPreview && selectedOptionId != null) ...[
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerRight,
@@ -1585,12 +1607,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                 ),
                 label: Text(
                   'Clear Selection',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF64748B),
-                  ),
+                  ).responsive(context),
                 ),
               ),
             ),
@@ -1650,7 +1672,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                       color: isSelected
                           ? Colors.white
                           : const Color(0xFF475569),
-                    ),
+                    ).responsive(context),
                   ),
                 ),
               ),
@@ -1673,7 +1695,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                           color: isSelected
                               ? const Color(0xFF1E293B)
                               : const Color(0xFF334155),
-                        ),
+                        ).responsive(context),
                       ),
                     if (resolvedImg != null) ...[
                       if (hasText) const SizedBox(height: 10),
@@ -1739,7 +1761,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
             errorBuilder: (context, error, stackTrace) => Container(
               height: 64,
               alignment: Alignment.center,
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
@@ -1755,7 +1777,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                       color: Color(0xFF64748B),
-                    ),
+                    ).responsive(context),
                   ),
                 ],
               ),
@@ -1772,15 +1794,24 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       children: [
         if (_currentQuestionIndex > 0)
           Expanded(
-            child: ElevatedButton.icon(
+            child: OutlinedButton.icon(
               onPressed: () => _setQuestionIndex(_currentQuestionIndex - 1),
               icon: const Icon(Icons.arrow_back_rounded, size: 18),
-              label: const Text('Previous'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEFF6FF),
-                foregroundColor: const Color(0xFF2563EB),
-                elevation: 0,
-                side: const BorderSide(color: Color(0xFFBFDBFE)),
+              label: Text(
+                'Previous',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontFamilyOpenSans,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ).responsive(context),
+              ),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF1E5BB0),
+                side: const BorderSide(
+                  color: Color(0xFF1E5BB0),
+                  width: 1.4,
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
@@ -1794,7 +1825,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           child: ElevatedButton(
             onPressed: _isSubmitting
                 ? null
-                : widget.preview && isLastQuestion
+                : _isPreview && isLastQuestion
                 ? () => context.pop()
                 : isLastQuestion
                 ? _confirmSubmit
@@ -1821,20 +1852,20 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        widget.preview && isLastQuestion
+                        _isPreview && isLastQuestion
                             ? 'Back to Exams'
                             : isLastQuestion
                             ? 'Submit Exam'
                             : 'Next Question',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                        ),
+                        ).responsive(context),
                       ),
                       const SizedBox(width: 6),
                       Icon(
-                        widget.preview && isLastQuestion
+                        _isPreview && isLastQuestion
                             ? Icons.arrow_back_rounded
                             : isLastQuestion
                             ? Icons.check_circle_outline_rounded
@@ -1894,12 +1925,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                         'Question Palette',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyPoppins,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF1E293B),
-                        ),
+                        ).responsive(context),
                       ),
                     ),
                   ],
@@ -1908,12 +1939,12 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               if (totalSections > 1)
                 Text(
                   'Section ${activeSection + 1} of $totalSections',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF2563EB),
-                  ),
+                  ).responsive(context),
                 ),
             ],
           ),
@@ -2005,7 +2036,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
                             color: textColor,
-                          ),
+                          ).responsive(context),
                         ),
                       ),
                       if (isFlagged && !isCurrent)
@@ -2068,22 +2099,23 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         icon: Icon(icon, size: 20),
         label: Text(label),
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF2563EB),
+          foregroundColor: const Color(0xFF1E5BB0),
           disabledForegroundColor: const Color(0xFF94A3B8),
-          backgroundColor: const Color(0xFFEFF6FF),
+          backgroundColor: Colors.white,
           disabledBackgroundColor: const Color(0xFFF8FAFC),
           side: BorderSide(
-            color: enabled ? const Color(0xFFBFDBFE) : const Color(0xFFE2E8F0),
+            color: enabled ? const Color(0xFF1E5BB0) : const Color(0xFFE2E8F0),
+            width: enabled ? 1.4 : 1.0,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
             fontWeight: FontWeight.w700,
-          ),
+          ).responsive(context),
         ),
       ),
     );
@@ -2117,7 +2149,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
               fontSize: 12,
               fontWeight: FontWeight.w700,
               color: textColor,
-            ),
+            ).responsive(context),
           ),
         ],
       ),

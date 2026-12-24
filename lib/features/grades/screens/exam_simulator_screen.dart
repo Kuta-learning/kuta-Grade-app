@@ -11,6 +11,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/storage/shared_prefs_storage.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../../authentication/bloc/auth_bloc.dart';
@@ -43,7 +44,7 @@ typedef Grade12MatricExamScreen = ExamSimulatorScreen;
 class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
   int _selectedBottomNavIndex = 0;
   bool _isLoading = true;
-  String? _errorMessage;
+  Object? _error;
   NationalExamDashboardModel? _dashboardData;
 
   static const Color _primaryBlue = AppColors.brandPrimary;
@@ -100,7 +101,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
     if (_dashboardData == null && !isPullToRefresh) {
       setState(() {
         _isLoading = true;
-        _errorMessage = null;
+        _error = null;
       });
     }
 
@@ -123,8 +124,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
             if (!_supportsNationalExams(data.student.gradeLevel)) {
               setState(() {
                 _isLoading = false;
-                _errorMessage =
-                    'National exams are available for Grades 6, 8, and 12 only.';
+                _error = 'National exams are available for Grades 6, 8, and 12 only.';
               });
               if (!completer.isCompleted) completer.complete();
               return;
@@ -134,8 +134,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                 data.student.gradeLevel != authenticatedGrade) {
               setState(() {
                 _isLoading = false;
-                _errorMessage =
-                    'The exam content does not match your selected grade.';
+                _error = 'The exam content does not match your selected grade.';
               });
               if (!completer.isCompleted) completer.complete();
               return;
@@ -144,7 +143,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
             setState(() {
               _dashboardData = data;
               _isLoading = false;
-              _errorMessage = null;
+              _error = null;
             });
             _showWelcomeSnackbarOnce();
 
@@ -169,7 +168,6 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
               if (!completer.isCompleted) completer.complete();
               return;
             }
-            final errorMsg = e.toString().replaceFirst('Exception: ', '');
             if (isPullToRefresh && !silentRefresh) {
               AppSnackBar.showError(
                 context,
@@ -178,7 +176,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
             } else if (_dashboardData == null) {
               setState(() {
                 _isLoading = false;
-                _errorMessage = errorMsg;
+                _error = e;
               });
             }
             if (!completer.isCompleted) completer.complete();
@@ -404,13 +402,13 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                             const SizedBox(height: 4),
                             Text(
                               'Tap a subject to practice real past national exam papers by year.',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTypography.fontFamilyOpenSans,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w400,
                                 color: _textSecondary,
                                 height: 1.35,
-                              ),
+                              ).responsive(context),
                             ),
                           ],
                         ),
@@ -442,7 +440,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                             );
                           },
                         ),
-                      ] else if (_errorMessage != null &&
+                      ] else if (_error != null &&
                           _dashboardData == null) ...[
                         _buildErrorState(),
                       ] else if (_displaySubjects.isEmpty) ...[
@@ -454,11 +452,11 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                           child: Center(
                             child: Text(
                               'No exam subjects found for your grade level.',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTypography.fontFamilyOpenSans,
                                 fontSize: 13,
                                 color: _textSecondary,
-                              ),
+                              ).responsive(context),
                             ),
                           ),
                         ),
@@ -544,12 +542,45 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
     return GradeExamAppBar(
       title: 'Exams',
       showBackButton: false, // Back button removed per team lead requirement
-      onBookmarkPressed: () {
-        context.push(RouteNames.bookmarks);
-      },
-      onProfilePressed: () {
-        context.go(RouteNames.profile);
-      },
+      actions: [
+        IconButton(
+          icon: const Icon(
+            Icons.history_rounded,
+            color: Colors.white,
+            size: 23,
+          ),
+          splashRadius: 22,
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          tooltip: 'Custom Exam History',
+          onPressed: () {
+            context.push(RouteNames.customExamHistory);
+          },
+        ),
+        const SizedBox(width: 7),
+        IconButton(
+          icon: const Icon(
+            Icons.bookmark_border_rounded,
+            color: Colors.white,
+            size: 23,
+          ),
+          splashRadius: 22,
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          tooltip: 'Saved Bookmarks',
+          onPressed: () {
+            context.push(RouteNames.bookmarks);
+          },
+        ),
+      ],
     );
   }
 
@@ -608,13 +639,13 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
         children: [
           Text(
             'Welcome back, $name!',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTypography.fontFamilyPoppins,
               fontSize: 17,
               fontWeight: FontWeight.w600,
               color: Colors.white,
               letterSpacing: -0.2,
-            ),
+            ).responsive(context),
           ),
           const SizedBox(height: 3),
           Text(
@@ -624,7 +655,7 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
               fontSize: 12.5,
               fontWeight: FontWeight.w400,
               color: Colors.white.withValues(alpha: 0.85),
-            ),
+            ).responsive(context),
           ),
         ],
       ),
@@ -689,13 +720,13 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyPoppins,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         color: _textPrimary,
                         letterSpacing: -0.2,
-                      ),
+                      ).responsive(context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -711,12 +742,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                         Flexible(
                           child: Text(
                             remainingTime,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                               color: _textSecondary,
-                            ),
+                            ).responsive(context),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -735,12 +766,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                 ),
                 child: Text(
                   badge,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF475569),
-                  ),
+                  ).responsive(context),
                 ),
               ),
             ],
@@ -768,12 +799,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
               Expanded(
                 child: Text(
                   paperSubtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTypography.fontFamilyOpenSans,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     color: _textSecondary,
-                  ),
+                  ).responsive(context),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -796,12 +827,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                     children: [
                       Text(
                         actionText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: Colors.white,
-                        ),
+                        ).responsive(context),
                       ),
                       const SizedBox(width: 4),
                       const Icon(
@@ -941,25 +972,25 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                     children: [
                       Text(
                         subject.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyPoppins,
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
                           color: _textPrimary,
                           letterSpacing: -0.2,
-                        ),
+                        ).responsive(context),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 3),
                       Text(
                         subject.subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
                           color: _textSecondary,
-                        ),
+                        ).responsive(context),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -984,12 +1015,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                       ),
                       Text(
                         subject.progressText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w500,
                           color: _textPrimary,
-                        ),
+                        ).responsive(context),
                       ),
                     ],
                   ),
@@ -1029,12 +1060,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                         Flexible(
                           child: Text(
                             subject.historyText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTypography.fontFamilyOpenSans,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                               color: Color(0xFF475569),
-                            ),
+                            ).responsive(context),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1056,12 +1087,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                     const SizedBox(width: 4),
                     Text(
                       subject.questionsText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
                         color: Color(0xFF475569),
-                      ),
+                      ).responsive(context),
                     ),
                   ],
                 ),
@@ -1075,65 +1106,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
 
   /// Error state widget with retry button
   Widget _buildErrorState() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.error_outline_rounded,
-                color: AppColors.error,
-                size: 28,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Failed to load Exams',
-              style: const TextStyle(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: _textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _errorMessage ?? 'Please check your connection and try again.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AppTypography.fontFamilyOpenSans,
-                fontSize: 13,
-                color: _textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _loadDashboardData,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-              ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Try Again'),
-            ),
-          ],
-        ),
-      ),
+    return AppErrorState(
+      title: 'Unable to load exams',
+      error: _error,
+      fallbackMessage: 'Please check your connection and try again.',
+      onRetry: _loadDashboardData,
+      scrollable: false,
     );
   }
 

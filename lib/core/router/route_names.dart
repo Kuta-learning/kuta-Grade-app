@@ -28,6 +28,7 @@ class RouteNames {
   static const String subjectExams = '/subject-exams';
   static const String nationalExamAttempt = '/national-exam-attempt';
   static const String nationalExamResult = '/national-exam-result';
+  static const String customExamHistory = '/custom-exam-history';
 
   // Profile, Payments, and Bookmarks routes
   static const String profile = '/profile';

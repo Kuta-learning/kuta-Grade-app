@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/dot_lottie_loading_widget.dart';
 import '../models/national_exam_models.dart';
@@ -60,7 +61,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   late final NationalExamService _service;
   final TopicAlignmentService _alignmentService = TopicAlignmentService();
   ExamResultReview? _result;
-  String? _errorMessage;
+  Object? _error;
   bool _isLoading = true;
   bool _isLoadingBreakdown = false;
   bool _isRetaking = false;
@@ -174,7 +175,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   Future<void> _loadResult() async {
     setState(() {
       _isLoading = true;
-      _errorMessage = null;
+      _error = null;
     });
     try {
       var result = widget.isCustomExam
@@ -191,7 +192,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = error.toString().replaceFirst('Exception: ', '');
+        _error = error;
         _isLoading = false;
       });
     }
@@ -291,55 +292,20 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       leading: const BackButton(),
       title: Text(
         'Results',
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: AppTypography.fontFamilyPoppins,
           fontWeight: FontWeight.w700,
           fontSize: 18,
-        ),
+        ).responsive(context),
       ),
     );
   }
 
   Widget _buildError() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: AppColors.error,
-              size: 48,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Unable to load exam results',
-              style: const TextStyle(
-                fontFamily: AppTypography.fontFamilyPoppins,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: AppColors.headlineDark,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _errorMessage ?? 'Please try again.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AppTypography.fontFamilyOpenSans,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _loadResult,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Try Again'),
-            ),
-          ],
-        ),
-      ),
+    return AppErrorState(
+      title: 'Unable to load exam results',
+      error: _error,
+      onRetry: _loadResult,
     );
   }
 
@@ -400,12 +366,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               // ── Question Breakdown ───────────────────────────────────────
               Text(
                 'Question Breakdown',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTypography.fontFamilyPoppins,
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
               const SizedBox(height: 10),
               if (result.questions.isNotEmpty) ...[
@@ -444,11 +410,11 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                         const SizedBox(height: 8),
                         Text(
                           'Loading question breakdown…',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 12,
                             color: AppColors.textSecondary,
-                          ),
+                          ).responsive(context),
                         ),
                       ],
                     ),
@@ -474,11 +440,11 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                       Expanded(
                         child: Text(
                           'Detailed question breakdown is not available for this exam attempt.',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 13,
                             color: AppColors.textSecondary,
-                          ),
+                          ).responsive(context),
                         ),
                       ),
                     ],
@@ -521,13 +487,13 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                               ),
                             )
                           : const Icon(Icons.replay_rounded, size: 20),
-                      label: const Text(
+                      label: Text(
                         'Retake',
                         style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                        ),
+                        ).responsive(context),
                       ),
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.white,
@@ -558,7 +524,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                       ),
                       elevation: 2,
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.done_all_rounded, size: 20),
@@ -569,7 +535,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                             fontFamily: AppTypography.fontFamilyOpenSans,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                          ),
+                          ).responsive(context),
                         ),
                       ],
                     ),
@@ -608,7 +574,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Text(
                 'Retake Exam?',
                 style: TextStyle(
@@ -616,19 +582,19 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                   fontWeight: FontWeight.w700,
                   fontSize: 18,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
             ),
           ],
         ),
-        content: const Text(
+        content: Text(
           'This will start a fresh attempt with reset timer and answers. Your current score will remain saved in your history.',
           style: TextStyle(
             fontFamily: AppTypography.fontFamilyOpenSans,
             fontSize: 14,
             height: 1.5,
             color: AppColors.textSecondary,
-          ),
+          ).responsive(context),
         ),
         actions: [
           OutlinedButton(
@@ -642,13 +608,13 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
             ),
-            child: const Text(
+            child: Text(
               'Cancel',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
-              ),
+              ).responsive(context),
             ),
           ),
           ElevatedButton(
@@ -662,14 +628,14 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             ),
-            child: const Text(
+            child: Text(
               'Start Fresh',
               style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontWeight: FontWeight.w700,
                 fontSize: 14,
                 color: Colors.white,
-              ),
+              ).responsive(context),
             ),
           ),
         ],
@@ -690,7 +656,10 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       setState(() => _isRetaking = false);
       AppSnackBar.showError(
         context,
-        e.toString().replaceFirst('Exception: ', ''),
+        AppErrorState.friendlyMessage(
+          e,
+          fallbackMessage: 'Unable to retake exam. Please try again.',
+        ),
       );
     }
   }
@@ -767,12 +736,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           if (category.isNotEmpty)
             Text(
               category,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 12,
                 color: AppColors.textSecondary,
                 fontWeight: FontWeight.w500,
-              ),
+              ).responsive(context),
             ),
           if (category.isNotEmpty) const SizedBox(height: 6),
 
@@ -820,7 +789,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: passed ? _passedGreen : _failedRed,
-                      ),
+                      ).responsive(context),
                     ),
                   ],
                 ),
@@ -848,7 +817,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                   color: AppColors.textSecondary,
                 ).responsive(context),
               ),
-              Text('•', style: const TextStyle(color: AppColors.textSecondary)),
+              Text('•', style: TextStyle(color: AppColors.textSecondary).responsive(context)),
               Text(
                 durationLabel != null
                     ? 'Duration: $spentLabel / $durationLabel'
@@ -904,12 +873,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                     children: [
                       Text(
                         'Total Score',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w500,
-                        ),
+                        ).responsive(context),
                       ),
                       const SizedBox(height: 4),
                       RichText(
@@ -917,21 +886,21 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                           children: [
                             TextSpan(
                               text: '${result.score}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTypography.fontFamilyOpenSans,
                                 fontSize: 28,
                                 fontWeight: FontWeight.w900,
                                 color: AppColors.headlineDark,
-                              ),
+                              ).responsive(context),
                             ),
                             TextSpan(
                               text: ' / $totalCount',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTypography.fontFamilyOpenSans,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textSecondary,
-                              ),
+                              ).responsive(context),
                             ),
                           ],
                         ),
@@ -955,22 +924,22 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                     children: [
                       Text(
                         'Overall Accuracy',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 12,
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w500,
-                        ),
+                        ).responsive(context),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '${accuracy.round()}%',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 28,
                           fontWeight: FontWeight.w900,
                           color: AppColors.orange500,
-                        ),
+                        ).responsive(context),
                       ),
                     ],
                   ),
@@ -1016,17 +985,17 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               fontSize: 20,
               fontWeight: FontWeight.w800,
               color: valueColor,
-            ),
+            ).responsive(context),
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTypography.fontFamilyOpenSans,
               fontSize: 12,
               color: AppColors.textSecondary,
               fontWeight: FontWeight.w500,
-            ),
+            ).responsive(context),
           ),
         ],
       ),
@@ -1080,7 +1049,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.menu_book_rounded,
@@ -1095,7 +1064,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: AppColors.headlineDark,
-                ),
+                ).responsive(context),
               ),
             ],
           ),
@@ -1144,7 +1113,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                             color: entry.value.hasMissed
                                 ? AppColors.orange900
                                 : AppColors.headlineDark,
-                          ),
+                          ).responsive(context),
                         ),
                         const SizedBox(width: 4),
                         Icon(
@@ -1300,6 +1269,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
       isCorrect: isCorrect,
       gradedCorrect: gradedCorrect,
       explanation: item.explanation,
+      explanationImageUrl: item.explanationImageUrl,
       topicId: item.topicId ?? originalQ?.topicId ?? _result?.topicId,
       topicName: item.topicName ?? originalQ?.topicName ?? _result?.topicName,
       subjectId:
@@ -1413,12 +1383,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           // Q number label
           Text(
             'Q$qNumber',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTypography.fontFamilyOpenSans,
               fontSize: 13,
               fontWeight: FontWeight.w700,
               color: AppColors.textSecondary,
-            ),
+            ).responsive(context),
           ),
           const SizedBox(height: 6),
 
@@ -1435,12 +1405,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
               question.questionText,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontFamilyOpenSans,
                 fontSize: 13.5,
                 color: AppColors.textPrimary,
                 height: 1.5,
-              ),
+              ).responsive(context),
             ),
           ),
 
@@ -1525,9 +1495,10 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
             ),
           ],
 
-          // Optional explanation from backend
-          if (question.explanation != null &&
-              question.explanation!.trim().isNotEmpty) ...[
+          // Optional explanation (and explanation image from API v2.2.0)
+          if ((question.explanation != null &&
+                  question.explanation!.trim().isNotEmpty) ||
+              _resolveImageUrl(question.explanationImageUrl) != null) ...[
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
@@ -1537,41 +1508,57 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: const Color(0xFFCBD5E1)),
               ),
-              child: Row(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.lightbulb_outline_rounded,
-                    size: 16,
-                    color: AppColors.orange500,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: RichText(
-                      text: TextSpan(
-                        children: [
-                          const TextSpan(
-                            text: 'Explanation: ',
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontFamilyOpenSans,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.headlineDark,
+                  if (question.explanation != null &&
+                      question.explanation!.trim().isNotEmpty)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.lightbulb_outline_rounded,
+                          size: 16,
+                          color: AppColors.orange500,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: RichText(
+                            text: TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: 'Explanation: ',
+                                  style: TextStyle(
+                                    fontFamily:
+                                        AppTypography.fontFamilyOpenSans,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.headlineDark,
+                                  ).responsive(context),
+                                ),
+                                TextSpan(
+                                  text: question.explanation!.trim(),
+                                  style: TextStyle(
+                                    fontFamily:
+                                        AppTypography.fontFamilyOpenSans,
+                                    fontSize: 12.5,
+                                    color: AppColors.textPrimary,
+                                    height: 1.45,
+                                  ).responsive(context),
+                                ),
+                              ],
                             ),
                           ),
-                          TextSpan(
-                            text: question.explanation!.trim(),
-                            style: const TextStyle(
-                              fontFamily: AppTypography.fontFamilyOpenSans,
-                              fontSize: 12.5,
-                              color: AppColors.textPrimary,
-                              height: 1.45,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ),
+                  if (_resolveImageUrl(question.explanationImageUrl)
+                      case final explanationImg?) ...[
+                    if (question.explanation != null &&
+                        question.explanation!.trim().isNotEmpty)
+                      const SizedBox(height: 8),
+                    _buildOptionAnswerImage(explanationImg),
+                  ],
                 ],
               ),
             ),
@@ -1587,12 +1574,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                   Expanded(
                     child: Text(
                       'Topic: ${question.topicName}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTypography.fontFamilyOpenSans,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textSecondary,
-                      ),
+                      ).responsive(context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1619,7 +1606,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                     service: _alignmentService,
                   ),
                   borderRadius: BorderRadius.circular(12),
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1637,7 +1624,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: AppColors.orange900,
-                          ),
+                          ).responsive(context),
                         ),
                       ],
                     ),
@@ -1696,22 +1683,22 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                 RichText(
                   text: TextSpan(
                     children: [
-                      const TextSpan(
+                      TextSpan(
                         text: 'Your answer: ',
                         style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: AppColors.headlineDark,
-                        ),
+                        ).responsive(context),
                       ),
                       TextSpan(
                         text: answerText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 13,
                           color: AppColors.textPrimary,
-                        ),
+                        ).responsive(context),
                       ),
                     ],
                   ),
@@ -1778,7 +1765,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: textColor,
-                        ),
+                        ).responsive(context),
                       ),
                       TextSpan(
                         text: answerText,
@@ -1786,7 +1773,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                           fontFamily: AppTypography.fontFamilyOpenSans,
                           fontSize: 13,
                           color: textColor,
-                        ),
+                        ).responsive(context),
                       ),
                     ],
                   ),
@@ -1834,7 +1821,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
             errorBuilder: (context, error, stackTrace) => Container(
               height: 64,
               alignment: Alignment.center,
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
@@ -1850,7 +1837,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                       color: Color(0xFF64748B),
-                    ),
+                    ).responsive(context),
                   ),
                 ],
               ),

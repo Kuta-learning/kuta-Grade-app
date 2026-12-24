@@ -5,6 +5,7 @@ import '../../../core/cache/cache_manager.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/network/app_failure.dart';
 import '../../../core/storage/storage_keys.dart';
 import '../models/content_access.dart';
 import '../models/curriculum_topic.dart';
@@ -59,18 +60,23 @@ class TopicAlignmentService {
        _notesService = notesService,
        _cacheManager = cacheManager;
 
-  /// GET /student/subjects/:subjectId/topics?year=...&gradeLevel=...
+  /// GET /student/subjects/:subjectId/topics?year=...&years=...&gradeLevel=...
   Future<List<CurriculumTopic>> getSubjectTopics(
     String subjectId, {
     int? year,
+    List<int>? years,
     int? gradeLevel,
     bool forceRefresh = false,
   }) async {
     if (subjectId.trim().isEmpty) return const [];
+    final effectiveYears = (years != null && years.isNotEmpty)
+        ? (List<int>.from(years.toSet())..sort())
+        : (year != null ? <int>[year] : const <int>[]);
     final cacheKey = StorageKeys.examSubjectTopicsCache(
       subjectId.trim(),
-      year,
+      effectiveYears.length == 1 ? effectiveYears.first : null,
       gradeLevel,
+      years: effectiveYears.length > 1 ? effectiveYears : null,
     );
     return _cacheManager.get<List<CurriculumTopic>>(
       key: cacheKey,
@@ -94,6 +100,7 @@ class TopicAlignmentService {
                 'name': t.name,
                 if (t.subjectId != null) 'subjectId': t.subjectId,
                 if (t.subjectName != null) 'subjectName': t.subjectName,
+                if (t.questionCount != null) 'questionCount': t.questionCount,
               },
             )
             .toList(),
@@ -103,7 +110,9 @@ class TopicAlignmentService {
           final response = await _apiClient.client.get(
             ApiEndpoints.studentSubjectTopics(subjectId),
             queryParameters: {
-              'year': ?year,
+              if (effectiveYears.length == 1) 'year': effectiveYears.first,
+              if (effectiveYears.length > 1)
+                'years': effectiveYears.join(','),
               'gradeLevel': ?gradeLevel,
             },
           );
@@ -123,24 +132,29 @@ class TopicAlignmentService {
           return const [];
         } on DioException catch (e) {
           if (e.response?.statusCode == 404) return const [];
-          final msg =
-              ApiResponse.message(e.response?.data) ??
-              e.message ??
-              'Failed to load topics';
-          throw Exception(msg);
+          throw AppFailure.fromDio(e, fallbackMessage: 'Failed to load topics');
         }
       },
     );
   }
 
-  /// GET /student/questions?subjectId=...&topicId=...&year=...&gradeLevel=...
-  Future<List<FilteredExamQuestionItem>> filterQuestions({
+  /// GET /student/questions?subjectId=...&topicId=...&year(s)=...&page=...&limit=...
+  /// Returns DB-paginated filtered questions along with `totalCount`,
+  /// `totalPages`, `hasMore`, and `lockedExamsCount`.
+  Future<FilteredQuestionsPage> filterQuestionsPaginated({
     required String subjectId,
     String? topicId,
     int? year,
+    List<int>? years,
     int? gradeLevel,
+    int page = 1,
+    int limit = 10,
   }) async {
-    if (subjectId.trim().isEmpty) return const [];
+    if (subjectId.trim().isEmpty) return const FilteredQuestionsPage();
+
+    final effectiveYears = (years != null && years.isNotEmpty)
+        ? (List<int>.from(years.toSet())..sort())
+        : (year != null ? <int>[year] : const <int>[]);
 
     try {
       final response = await _apiClient.client.get(
@@ -148,31 +162,47 @@ class TopicAlignmentService {
         queryParameters: {
           'subjectId': subjectId,
           if (topicId != null && topicId.isNotEmpty) 'topicId': topicId,
-          'year': ?year,
+          if (effectiveYears.length == 1) 'year': effectiveYears.first,
+          if (effectiveYears.length > 1) 'years': effectiveYears.join(','),
           'gradeLevel': ?gradeLevel,
+          'page': page,
+          'limit': limit.clamp(1, 100),
         },
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final list = ApiResponse.resourceList(
-          response.data,
-          keys: const ['questions', 'items', 'results'],
-        );
-        return list
-            .map(ApiResponse.asMap)
-            .whereType<Map<String, dynamic>>()
-            .map(FilteredExamQuestionItem.fromJson)
-            .toList();
+        return FilteredQuestionsPage.fromDynamic(response.data);
       }
-      return const [];
+      return const FilteredQuestionsPage();
     } on DioException catch (e) {
-      if (e.response?.statusCode == 404) return const [];
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to filter exam questions';
-      throw Exception(msg);
+      if (e.response?.statusCode == 404) return const FilteredQuestionsPage();
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to filter exam questions',
+      );
     }
+  }
+
+  /// GET /student/questions?subjectId=...&topicId=...&year(s)=...&gradeLevel=...
+  Future<List<FilteredExamQuestionItem>> filterQuestions({
+    required String subjectId,
+    String? topicId,
+    int? year,
+    List<int>? years,
+    int? gradeLevel,
+    int page = 1,
+    int limit = 10,
+  }) async {
+    final result = await filterQuestionsPaginated(
+      subjectId: subjectId,
+      topicId: topicId,
+      year: year,
+      years: years,
+      gradeLevel: gradeLevel,
+      page: page,
+      limit: limit,
+    );
+    return result.questions;
   }
 
   /// GET /short-notes/notes?gradeLevel=...&subjectId=...&topicId=...&year=...
@@ -207,11 +237,7 @@ class TopicAlignmentService {
       return const [];
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) return const [];
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to filter short notes';
-      throw Exception(msg);
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to filter short notes');
     }
   }
 
@@ -305,11 +331,10 @@ class TopicAlignmentService {
           if (e.response?.statusCode == 404) {
             return const ExamRecommendationsResponse();
           }
-          final msg =
-              ApiResponse.message(e.response?.data) ??
-              e.message ??
-              'Failed to load related exams';
-          throw Exception(msg);
+          throw AppFailure.fromDio(
+            e,
+            fallbackMessage: 'Failed to load related exams',
+          );
         }
       },
     );
@@ -378,11 +403,10 @@ class TopicAlignmentService {
           if (e.response?.statusCode == 404) {
             return const ShortNotesRecommendationsResponse();
           }
-          final msg =
-              ApiResponse.message(e.response?.data) ??
-              e.message ??
-              'Failed to load related short notes';
-          throw Exception(msg);
+          throw AppFailure.fromDio(
+            e,
+            fallbackMessage: 'Failed to load related short notes',
+          );
         }
       },
     );
@@ -399,7 +423,9 @@ class TopicAlignmentService {
     required String subjectId,
     String? topicId,
     int? year,
+    List<int>? years,
     int? gradeLevel,
+    int? page,
     int? limit,
     bool shuffle = false,
     int? durationMinutes,
@@ -409,7 +435,10 @@ class TopicAlignmentService {
     if (subjectId.trim().isEmpty) {
       throw Exception('Subject is required to start a topic exam.');
     }
-    if ((topicId == null || topicId.trim().isEmpty) && year == null) {
+    final effectiveYears = (years != null && years.isNotEmpty)
+        ? (List<int>.from(years.toSet())..sort())
+        : (year != null ? <int>[year] : const <int>[]);
+    if ((topicId == null || topicId.trim().isEmpty) && effectiveYears.isEmpty) {
       throw Exception('Topic or exam year is required to start a custom exam.');
     }
 
@@ -418,9 +447,11 @@ class TopicAlignmentService {
         'subjectId': subjectId.trim(),
         if (topicId != null && topicId.trim().isNotEmpty)
           'topicId': topicId.trim(),
-        'year': ?year,
+        if (effectiveYears.length == 1) 'year': effectiveYears.first,
+        if (effectiveYears.length > 1) 'years': effectiveYears,
         'gradeLevel': ?gradeLevel,
-        if (limit != null && limit > 0) 'limit': limit,
+        if (page != null && page > 0) 'page': page,
+        if (limit != null && limit > 0) 'limit': limit.clamp(1, 200),
         if (shuffle) 'shuffle': shuffle,
         if (durationMinutes != null && durationMinutes > 0)
           'durationMinutes': durationMinutes,
@@ -443,7 +474,10 @@ class TopicAlignmentService {
           return ExamAttempt.fromJson(map, isCustomExam: true);
         }
       }
-      throw Exception('Failed to start topic practice exam.');
+      throw const AppFailure(
+        'Failed to start topic practice exam.',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       final dataMap = ApiResponse.asMap(e.response?.data);
@@ -463,7 +497,10 @@ class TopicAlignmentService {
       if (status == 404) {
         throw CustomExamEmptyException(msg);
       }
-      throw Exception(msg);
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to start topic practice exam',
+      );
     }
   }
 
@@ -493,13 +530,12 @@ class TopicAlignmentService {
         );
         if (map != null) return ExamResultReview.fromJson(map);
       }
-      throw Exception('Failed to submit custom exam');
+      throw const AppFailure(
+        'Failed to submit custom exam',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to submit custom exam';
-      throw Exception(msg);
+      throw AppFailure.fromDio(e, fallbackMessage: 'Failed to submit custom exam');
     }
   }
 
@@ -527,15 +563,15 @@ class TopicAlignmentService {
       }
       return const CustomExamHistoryResponse();
     } on DioException catch (e) {
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to fetch custom exam history';
-      throw Exception(msg);
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to fetch custom exam history',
+      );
     }
   }
 
   /// GET /student/custom-exams/:attemptId
+  /// Fetches a submitted custom exam attempt for review.
   Future<ExamResultReview> getCustomExamAttempt(String attemptId) async {
     try {
       final response = await _apiClient.client.get(
@@ -548,13 +584,44 @@ class TopicAlignmentService {
         );
         if (map != null) return ExamResultReview.fromJson(map);
       }
-      throw Exception('Failed to fetch custom exam attempt');
+      throw const AppFailure(
+        'Failed to fetch custom exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
     } on DioException catch (e) {
-      final msg =
-          ApiResponse.message(e.response?.data) ??
-          e.message ??
-          'Failed to fetch custom exam attempt';
-      throw Exception(msg);
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to fetch custom exam attempt',
+      );
+    }
+  }
+
+  /// GET /student/custom-exams/:attemptId
+  /// Fetches an `IN_PROGRESS` custom exam attempt so the student can resume it
+  /// in [NationalExamAttemptScreen].
+  Future<ExamAttempt> getCustomExamAttemptForResume(String attemptId) async {
+    try {
+      final response = await _apiClient.client.get(
+        ApiEndpoints.customExamDetail(attemptId),
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam', 'data'],
+        );
+        if (map != null) {
+          return ExamAttempt.fromJson(map, isCustomExam: true);
+        }
+      }
+      throw const AppFailure(
+        'Failed to resume custom exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to resume custom exam attempt',
+      );
     }
   }
 

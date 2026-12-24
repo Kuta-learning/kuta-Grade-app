@@ -481,6 +481,25 @@ class ExamAttempt {
   }
 }
 
+/// Typed exception thrown when `POST /national-exams/:examId/start` returns
+/// HTTP 403 (`isPurchaseRequired: true`) for a locked PAID exam.
+class ExamLockedException implements Exception {
+  final String message;
+  final double? perExamPrice;
+  final double? shortNotesPrice;
+  final String currency;
+
+  const ExamLockedException({
+    required this.message,
+    this.perExamPrice,
+    this.shortNotesPrice,
+    this.currency = 'ETB',
+  });
+
+  @override
+  String toString() => message;
+}
+
 class AttemptStateResponse {
   final String message;
   final String attemptId;
@@ -555,6 +574,7 @@ class ExamQuestionReviewItem {
   /// matching/mismatching `correctOption`).
   final bool? gradedCorrect;
   final String? explanation;
+  final String? explanationImageUrl;
   final String? topicId;
   final String? topicName;
   final String? subjectId;
@@ -580,6 +600,7 @@ class ExamQuestionReviewItem {
     required this.isCorrect,
     this.gradedCorrect,
     this.explanation,
+    this.explanationImageUrl,
     this.topicId,
     this.topicName,
     this.subjectId,
@@ -876,6 +897,9 @@ class ExamQuestionReviewItem {
       explanation:
           _examString(json['explanation']) ??
           _examString(qObj?['explanation']),
+      explanationImageUrl:
+          _examString(json['explanationImageUrl']) ??
+          _examString(qObj?['explanationImageUrl']),
       topicId:
           _examString(json['topicId']) ??
           _examString(qObj?['topicId']) ??

@@ -457,6 +457,72 @@ class ShortNotesRecommendationsResponse {
   }
 }
 
+/// Paginated result returned by `GET /student/questions` (supporting `page`,
+/// `limit`, `totalCount`, `totalPages`, `hasMore`, and `lockedExamsCount`).
+class FilteredQuestionsPage {
+  final List<FilteredExamQuestionItem> questions;
+  final int page;
+  final int limit;
+  final int totalCount;
+  final int totalPages;
+  final bool hasMore;
+  final int lockedExamsCount;
+
+  const FilteredQuestionsPage({
+    this.questions = const [],
+    this.page = 1,
+    this.limit = 10,
+    this.totalCount = 0,
+    this.totalPages = 1,
+    this.hasMore = false,
+    this.lockedExamsCount = 0,
+  });
+
+  factory FilteredQuestionsPage.fromDynamic(dynamic raw) {
+    final map = ApiResponse.resourceMap(raw, keys: const ['data']);
+    final pagination = ApiResponse.asMap(map?['pagination']);
+    final list = ApiResponse.resourceList(
+      raw,
+      keys: const ['questions', 'items', 'results'],
+    );
+    final questions = list
+        .map(ApiResponse.asMap)
+        .whereType<Map<String, dynamic>>()
+        .map(FilteredExamQuestionItem.fromJson)
+        .toList();
+
+    final page = _toInt(pagination?['page'] ?? map?['page']) ?? 1;
+    final limit =
+        _toInt(pagination?['limit'] ?? map?['limit']) ??
+        (questions.isNotEmpty ? questions.length : 10);
+    final totalCount =
+        _toInt(
+          pagination?['totalCount'] ??
+              map?['totalCount'] ??
+              pagination?['total'] ??
+              map?['total'],
+        ) ??
+        questions.length;
+    final totalPages =
+        _toInt(pagination?['totalPages'] ?? map?['totalPages']) ?? 1;
+    final rawHasMore = pagination?['hasMore'] ?? map?['hasMore'];
+    final hasMore = rawHasMore is bool ? rawHasMore : page < totalPages;
+    final lockedExamsCount =
+        _toInt(map?['lockedExamsCount'] ?? pagination?['lockedExamsCount']) ??
+        0;
+
+    return FilteredQuestionsPage(
+      questions: questions,
+      page: page,
+      limit: limit,
+      totalCount: totalCount,
+      totalPages: totalPages,
+      hasMore: hasMore,
+      lockedExamsCount: lockedExamsCount,
+    );
+  }
+}
+
 /// Typed exception thrown when `POST /student/custom-exams/start` fails with 403
 /// because all matching questions belong to locked PAID exams.
 class CustomExamLockedException implements Exception {

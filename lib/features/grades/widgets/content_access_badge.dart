@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/router/route_names.dart';
 import '../models/content_access.dart';
 
 /// Small, reusable label for the access state supplied by the backend.
@@ -69,9 +71,8 @@ class ContentAccessBadge extends StatelessWidget {
   }
 }
 
-/// Temporary purchase hand-off until the purchase endpoint/payment flow is
-/// supplied by the backend team. Keeping it here gives all locked content a
-/// consistent user experience without pretending a purchase succeeded.
+/// Prompts the student to unlock paid content and hands off to the Payments
+/// screen (`RouteNames.payments`) using the standardized dialog styling.
 Future<void> showPurchasePrompt(
   BuildContext context, {
   required String contentTitle,
@@ -84,42 +85,95 @@ Future<void> showPurchasePrompt(
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: const Row(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      title: Row(
         children: [
-          Icon(Icons.lock_outline_rounded, color: AppColors.orange500),
-          SizedBox(width: 10),
-          Expanded(child: Text('Unlock content')),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.orange500.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.lock_outline_rounded,
+              color: AppColors.orange500,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Unlock Content',
+              style: TextStyle(
+                fontFamily: AppTypography.fontFamilyPoppins,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.headlineDark,
+              ),
+            ),
+          ),
         ],
       ),
       content: Text(
         price == null
-            ? '$contentTitle requires a purchase to access the full content.'
-            : '$contentTitle requires a purchase to access the full content\n\nPrice: $price',
+            ? '$contentTitle requires a purchase or school activation code to access the full content.'
+            : '$contentTitle requires a purchase or school activation code to access the full content.\n\nPrice: $price',
         style: const TextStyle(
           fontFamily: AppTypography.fontFamilyOpenSans,
-          height: 1.45,
+          fontSize: 14,
+          height: 1.5,
           color: AppColors.textSecondary,
         ),
       ),
       actions: [
-        TextButton(
+        OutlinedButton(
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Close'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF1E5BB0),
+            side: const BorderSide(color: Color(0xFF1E5BB0), width: 1.4),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: const Text(
+            'Close',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
-        FilledButton.icon(
+        ElevatedButton.icon(
           onPressed: () {
             Navigator.of(dialogContext).pop();
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Purchase options will appear when the payment service is connected.',
-                ),
-              ),
-            );
+            context.push(RouteNames.payments);
           },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.orange500,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
           icon: const Icon(Icons.shopping_bag_outlined, size: 17),
-          label: const Text('Purchase'),
+          label: const Text(
+            'View Payments',
+            style: TextStyle(
+              fontFamily: AppTypography.fontFamilyOpenSans,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       ],
     ),

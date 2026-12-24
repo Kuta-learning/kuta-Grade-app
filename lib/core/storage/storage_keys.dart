@@ -40,13 +40,18 @@ abstract class StorageKeys {
   /// Epoch timestamp (milliseconds) when [examDashboardCache] was last updated.
   static const String examDashboardCacheTime = 'exam_dashboard_cache_time';
 
-  /// Generates cache key for curriculum topics of an exam subject/year/grade.
+  /// Generates cache key for curriculum topics of an exam subject/year(s)/grade.
   static String examSubjectTopicsCache(
     String subjectId,
     int? year,
-    int? gradeLevel,
-  ) =>
-      'exam_topics_${subjectId}_${year ?? 'all'}_${gradeLevel ?? 'all'}';
+    int? gradeLevel, {
+    List<int>? years,
+  }) {
+    final normalizedYears = (years != null && years.isNotEmpty)
+        ? (List<int>.from(years)..sort()).join('-')
+        : (year?.toString() ?? 'all');
+    return 'exam_topics_${subjectId}_${normalizedYears}_${gradeLevel ?? 'all'}';
+  }
 
   /// Generates cache key for topic-based exam recommendations.
   static String examRecommendationsCache(String topicId) =>
