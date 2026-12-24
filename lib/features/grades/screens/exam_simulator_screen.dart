@@ -707,12 +707,12 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFEDD5),
+                  color: const Color(0xFFE8F1FC),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
-                  Icons.bolt_rounded,
-                  color: _orangeAccent,
+                  Icons.assignment_rounded,
+                  color: _primaryBlue,
                   size: 26,
                 ),
               ),
