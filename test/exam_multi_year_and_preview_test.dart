@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kuta_grade/core/cache/cache_manager.dart';
 import 'package:kuta_grade/core/network/api_client.dart';
+import 'package:kuta_grade/core/network/app_failure.dart';
 import 'package:kuta_grade/core/storage/storage_keys.dart';
 import 'package:kuta_grade/features/grades/models/national_exam_models.dart';
 import 'package:kuta_grade/features/grades/services/national_exam_service.dart';
@@ -248,6 +249,174 @@ void main() {
       final attempt = await service.startExamAttempt('exam-1');
       expect(attempt.isPreview, isTrue);
       expect(attempt.questionLimit, 5);
+    });
+  });
+
+  group('Custom Exam parity lifecycle (save, pause, resume, timer, retake)', () {
+    test('saveCustomExamProgress sends PUT with answers, flags, textResponse, and remaining time', () async {
+      final adapter = _StubAdapter((options) => _json({'ok': true}));
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = adapter;
+      final service = TopicAlignmentService(
+        apiClient: ApiClient(customDio: dio),
+      );
+
+      final saved = await service.saveCustomExamProgress(
+        'cust-1',
+        timeRemainingSeconds: 1080,
+        answers: const [
+          ExamAnswerSubmission(
+            questionId: 'q-1',
+            selectedOptionId: 'o-2',
+            isFlagged: true,
+          ),
+        ],
+      );
+
+      expect(saved, isTrue);
+      expect(adapter.requests.single.method, 'PUT');
+      expect(
+        adapter.requests.single.path,
+        '/student/custom-exams/cust-1/save-progress',
+      );
+      final body = adapter.requests.single.data as Map<String, dynamic>;
+      expect(body['timeRemainingSeconds'], 1080);
+      final answers = body['answers'] as List<dynamic>;
+      expect(answers.single, {
+        'questionId': 'q-1',
+        'selectedOptionId': 'o-2',
+        'textResponse': null,
+        'isFlagged': true,
+      });
+    });
+
+    test('pauseCustomExamAttempt and resumeCustomExamAttempt parse authoritative state', () async {
+      final adapter = _StubAdapter((options) {
+        if (options.path.endsWith('/pause')) {
+          return _json({
+            'attemptId': 'cust-1',
+            'status': 'PAUSED',
+            'durationMinutes': 20,
+            'timeRemainingSeconds': 950,
+            'elapsedSeconds': 250,
+            'startedAt': '2026-12-24T12:00:00.000Z',
+          });
+        }
+        return _json({
+          'attemptId': 'cust-1',
+          'status': 'IN_PROGRESS',
+          'durationMinutes': 20,
+          'timeRemainingSeconds': 950,
+          'elapsedSeconds': 250,
+        });
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = adapter;
+      final service = TopicAlignmentService(
+        apiClient: ApiClient(customDio: dio),
+      );
+
+      final paused = await service.pauseCustomExamAttempt('cust-1');
+      expect(paused.isPaused, isTrue);
+      expect(paused.timeRemainingSeconds, 950);
+      expect(paused.elapsedSeconds, 250);
+      expect(paused.durationMinutes, 20);
+      expect(paused.startedAt, isNotNull);
+
+      final resumed = await service.resumeCustomExamAttempt('cust-1');
+      expect(resumed.isInProgress, isTrue);
+      expect(resumed.timeRemainingSeconds, 950);
+      expect(resumed.elapsedSeconds, 250);
+    });
+
+    test('getCustomExamAttemptForResume restores savedAnswers and timer metadata', () async {
+      final adapter = _StubAdapter((options) {
+        return _json({
+          'attemptId': 'cust-1',
+          'status': 'PAUSED',
+          'durationMinutes': 20,
+          'timeRemainingSeconds': 900,
+          'elapsedSeconds': 300,
+          'startedAt': '2026-12-24T12:00:00.000Z',
+          'savedAnswers': [
+            {
+              'questionId': 'q-1',
+              'selectedOptionId': 'o-2',
+              'isFlagged': true,
+            },
+          ],
+          'questions': [
+            {
+              'id': 'q-1',
+              'text': '2 + 2 = ?',
+              'options': [
+                {'id': 'o-1', 'text': '3'},
+                {'id': 'o-2', 'text': '4'},
+              ],
+            },
+          ],
+        });
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = adapter;
+      final service = TopicAlignmentService(
+        apiClient: ApiClient(customDio: dio),
+      );
+
+      final attempt = await service.getCustomExamAttemptForResume('cust-1');
+      expect(attempt.isPaused, isTrue);
+      expect(attempt.durationMinutes, 20);
+      expect(attempt.timeRemainingSeconds, 900);
+      expect(attempt.elapsedSeconds, 300);
+      expect(attempt.startedAt, isNotNull);
+      expect(attempt.questions.single.selectedOptionId, 'o-2');
+      expect(attempt.questions.single.isFlagged, isTrue);
+    });
+
+    test('retakeCustomExamAttempt returns fresh attempt and surfaces 409 conflict', () async {
+      var shouldConflict = false;
+      final adapter = _StubAdapter((options) {
+        if (shouldConflict) {
+          return _json({
+            'message': 'An active custom exam attempt already exists.',
+          }, 409);
+        }
+        return _json({
+          'attemptId': 'cust-2',
+          'status': 'IN_PROGRESS',
+          'durationMinutes': 20,
+          'timeRemainingSeconds': 1200,
+          'elapsedSeconds': 0,
+          'questions': [
+            {
+              'id': 'q-1',
+              'text': '2 + 2 = ?',
+              'options': [
+                {'id': 'o-2', 'text': '4'},
+              ],
+            },
+          ],
+        }, 201);
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = adapter;
+      final service = TopicAlignmentService(
+        apiClient: ApiClient(customDio: dio),
+      );
+
+      final fresh = await service.retakeCustomExamAttempt('cust-1');
+      expect(fresh.attemptId, 'cust-2');
+      expect(fresh.isCustomExam, isTrue);
+      expect(fresh.timeRemainingSeconds, 1200);
+      expect(fresh.elapsedSeconds, 0);
+
+      shouldConflict = true;
+      await expectLater(
+        () => service.retakeCustomExamAttempt('cust-1'),
+        throwsA(
+          isA<AppFailure>().having((e) => e.statusCode, 'statusCode', 409),
+        ),
+      );
     });
   });
 }

@@ -321,16 +321,19 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                       Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          Container(
-                            width: double.infinity,
-                            height:
-                                topPadding +
-                                (_isLoading && _dashboardData == null
-                                    ? 145
-                                    : hasBannerExam
-                                    ? 195
-                                    : 125),
-                            color: _primaryBlue,
+                          ClipPath(
+                            clipper: _ExamHeaderClipper(),
+                            child: Container(
+                              width: double.infinity,
+                              height:
+                                  topPadding +
+                                  (_isLoading && _dashboardData == null
+                                      ? 145
+                                      : hasBannerExam
+                                      ? 195
+                                      : 125),
+                              color: _primaryBlue,
+                            ),
                           ),
                           Padding(
                             padding: EdgeInsets.only(top: topPadding),
@@ -523,11 +526,11 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
                   onTap: (index) {
                     setState(() => _selectedBottomNavIndex = index);
                     if (index == 1) {
-                      context.push(RouteNames.highSchoolNotes);
+                      context.go(RouteNames.highSchoolNotes);
                     } else if (index == 2) {
-                      context.push(RouteNames.courses);
+                      context.go(RouteNames.payments);
                     } else if (index == 3) {
-                      context.push(RouteNames.profile);
+                      context.go(RouteNames.profile);
                     }
                   },
                 )
@@ -1149,6 +1152,35 @@ class _ExamSimulatorScreenState extends State<ExamSimulatorScreen> {
     }
     return [];
   }
+}
+
+/// Subtle bottom wave clipper matching the Notes screen blue header.
+class _ExamHeaderClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height - 9)
+      ..quadraticBezierTo(
+        size.width * 0.75,
+        size.height + 1,
+        size.width * 0.5,
+        size.height - 3,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.25,
+        size.height - 8,
+        0,
+        size.height - 3,
+      )
+      ..lineTo(0, 0)
+      ..close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant _ExamHeaderClipper oldClipper) => false;
 }
 
 /// Helper model for subject items matching reference design

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/app_failure.dart';
 import '../../../core/router/route_names.dart';
 import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
@@ -37,6 +38,9 @@ class NationalExamResultScreen extends StatefulWidget {
   /// Injectable service for testing.
   final NationalExamService? service;
 
+  /// Injectable alignment service for testing custom exam review/retake.
+  final TopicAlignmentService? alignmentService;
+
   const NationalExamResultScreen({
     super.key,
     required this.attemptId,
@@ -50,6 +54,7 @@ class NationalExamResultScreen extends StatefulWidget {
     this.fallbackQuestions,
     this.fallbackAnswers,
     this.service,
+    this.alignmentService,
   });
 
   @override
@@ -59,7 +64,7 @@ class NationalExamResultScreen extends StatefulWidget {
 
 class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   late final NationalExamService _service;
-  final TopicAlignmentService _alignmentService = TopicAlignmentService();
+  late final TopicAlignmentService _alignmentService;
   ExamResultReview? _result;
   Object? _error;
   bool _isLoading = true;
@@ -83,6 +88,7 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
   void initState() {
     super.initState();
     _service = widget.service ?? NationalExamService();
+    _alignmentService = widget.alignmentService ?? TopicAlignmentService();
 
     // If we already have a full graded review, render immediately.
     // Otherwise show what we have and fetch the full attempt review from GET.
@@ -462,9 +468,12 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
           bottom: 24,
           child: Row(
             children: [
-              if (!widget.isCustomExam &&
-                  effectiveExamId != null &&
-                  effectiveExamId.isNotEmpty) ...[
+              if ((widget.isCustomExam &&
+                      (result.attemptId.isNotEmpty ||
+                          widget.attemptId.isNotEmpty)) ||
+                  (!widget.isCustomExam &&
+                      effectiveExamId != null &&
+                      effectiveExamId.isNotEmpty)) ...[
                 Expanded(
                   child: SizedBox(
                     height: 52,
@@ -472,8 +481,16 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
                       onPressed: _isRetaking
                           ? null
                           : () => _handleRetake(
-                              effectiveExamId,
-                              result.examTitle ?? widget.title,
+                              examId: effectiveExamId ?? '',
+                              attemptId: result.attemptId.isNotEmpty
+                                  ? result.attemptId
+                                  : widget.attemptId,
+                              examTitle: result.examTitle ?? widget.title,
+                              subjectId: result.subjectId ?? widget.subjectId,
+                              subjectName:
+                                  result.subjectName ?? widget.subjectName,
+                              gradeLevel:
+                                  result.gradeLevel ?? widget.gradeLevel,
                             ),
                       icon: _isRetaking
                           ? const SizedBox(
@@ -549,7 +566,14 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     );
   }
 
-  Future<void> _handleRetake(String examId, String examTitle) async {
+  Future<void> _handleRetake({
+    required String examId,
+    required String attemptId,
+    required String examTitle,
+    String? subjectId,
+    String? subjectName,
+    int? gradeLevel,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -646,6 +670,36 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
 
     setState(() => _isRetaking = true);
     try {
+      if (widget.isCustomExam) {
+        final newAttempt = await _alignmentService.retakeCustomExamAttempt(
+          attemptId,
+        );
+        if (!mounted) return;
+        final resolvedTitle = (newAttempt.title?.isNotEmpty == true)
+            ? newAttempt.title!
+            : examTitle;
+        final resolvedSubjectId = newAttempt.subjectId ?? subjectId;
+        final resolvedSubjectName = newAttempt.subjectName ?? subjectName;
+        final resolvedGrade = newAttempt.gradeLevel ?? gradeLevel;
+        context.pushReplacement(
+          '${RouteNames.nationalExamAttempt}'
+          '?examId=${Uri.encodeComponent(newAttempt.examId)}'
+          '&title=${Uri.encodeComponent(resolvedTitle)}'
+          '&custom=true'
+          '${resolvedSubjectId != null && resolvedSubjectId.isNotEmpty ? '&subjectId=${Uri.encodeComponent(resolvedSubjectId)}' : ''}'
+          '${resolvedSubjectName != null && resolvedSubjectName.isNotEmpty ? '&subjectName=${Uri.encodeComponent(resolvedSubjectName)}' : ''}'
+          '${resolvedGrade != null ? '&gradeLevel=$resolvedGrade' : ''}',
+          extra: {
+            'attempt': newAttempt,
+            'isCustomExam': true,
+            'subjectId': ?resolvedSubjectId,
+            'subjectName': ?resolvedSubjectName,
+            'gradeLevel': ?resolvedGrade,
+          },
+        );
+        return;
+      }
+
       await _service.retakeExam(examId);
       if (!mounted) return;
       context.pushReplacement(
@@ -654,13 +708,23 @@ class _NationalExamResultScreenState extends State<NationalExamResultScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isRetaking = false);
-      AppSnackBar.showError(
-        context,
-        AppErrorState.friendlyMessage(
-          e,
-          fallbackMessage: 'Unable to retake exam. Please try again.',
-        ),
-      );
+      if (e is AppFailure && e.statusCode == 409) {
+        AppSnackBar.showInfo(
+          context,
+          e.message.isNotEmpty
+              ? e.message
+              : 'You already have an active custom exam attempt. Resume or submit it first.',
+          title: 'Attempt Already Active',
+        );
+      } else {
+        AppSnackBar.showError(
+          context,
+          AppErrorState.friendlyMessage(
+            e,
+            fallbackMessage: 'Unable to retake exam. Please try again.',
+          ),
+        );
+      }
     }
   }
 

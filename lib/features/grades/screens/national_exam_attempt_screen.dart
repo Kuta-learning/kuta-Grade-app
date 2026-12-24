@@ -73,6 +73,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   ExamAttempt? _attempt;
   int _currentQuestionIndex = 0;
   int _remainingSeconds = 0;
+  int _elapsedSeconds = 0;
   int _initialSeconds = 0;
   bool _isLoading = true;
   bool _isSaving = false;
@@ -157,7 +158,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
-    if (!_isSubmitted && !_isPreview && !_isCustomExam) {
+    if (!_isSubmitted && !_isPreview) {
       unawaited(_saveProgress());
     }
     super.dispose();
@@ -232,12 +233,26 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       // TEMP IMAGE DIAGNOSTIC START
       _debugScanImageQuestions(attempt.questions);
       // TEMP IMAGE DIAGNOSTIC END
+      final resolvedTotalSeconds =
+          (attempt.durationMinutes != null && attempt.durationMinutes! > 0)
+          ? attempt.durationMinutes! * 60
+          : (attempt.timeRemainingSeconds > 0
+                ? attempt.timeRemainingSeconds + (attempt.elapsedSeconds ?? 0)
+                : 0);
+      final resolvedElapsedSeconds = attempt.elapsedSeconds ??
+          ((attempt.durationMinutes != null && attempt.durationMinutes! > 0)
+              ? max(0, resolvedTotalSeconds - attempt.timeRemainingSeconds)
+              : (attempt.startedAt != null
+                    ? max(
+                        0,
+                        DateTime.now().difference(attempt.startedAt!).inSeconds,
+                      )
+                    : 0));
       setState(() {
         _attempt = attempt;
         _remainingSeconds = attempt.timeRemainingSeconds;
-        _initialSeconds = attempt.timeRemainingSeconds > 0
-            ? attempt.timeRemainingSeconds
-            : 7200; // default 2 hours if unknown
+        _elapsedSeconds = resolvedElapsedSeconds;
+        _initialSeconds = resolvedTotalSeconds;
         _selectedAnswers
           ..clear()
           ..addAll(selectedAnswers);
@@ -250,17 +265,15 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
         _isPaused = attempt.isPaused;
       });
       // If the attempt was previously paused on the server, resume it now so timer ticks
-      if (!_isPreview &&
-          !_isCustomExam &&
-          attempt.isPaused &&
-          attempt.attemptId.isNotEmpty) {
+      if (!_isPreview && attempt.isPaused && attempt.attemptId.isNotEmpty) {
         try {
-          final res = await _service.resumeExamAttempt(attempt.attemptId);
-          if (mounted && res.timeRemainingSeconds > 0) {
-            setState(() {
-              _remainingSeconds = res.timeRemainingSeconds;
-              _isPaused = false;
-            });
+          final res = _isCustomExam
+              ? await _alignmentService.resumeCustomExamAttempt(
+                  attempt.attemptId,
+                )
+              : await _service.resumeExamAttempt(attempt.attemptId);
+          if (mounted) {
+            _applyAttemptState(res);
           }
         } catch (_) {}
       }
@@ -290,6 +303,26 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     }
   }
 
+  void _applyAttemptState(AttemptStateResponse state) {
+    final totalFromState =
+        (state.durationMinutes != null && state.durationMinutes! > 0)
+        ? state.durationMinutes! * 60
+        : _initialSeconds;
+    final nextRemaining = state.timeRemainingSeconds >= 0
+        ? state.timeRemainingSeconds
+        : _remainingSeconds;
+    final nextElapsed = state.elapsedSeconds ??
+        (totalFromState > 0
+            ? max(0, totalFromState - nextRemaining)
+            : _elapsedSeconds);
+    setState(() {
+      _initialSeconds = totalFromState;
+      _remainingSeconds = nextRemaining;
+      _elapsedSeconds = nextElapsed;
+      _isPaused = state.isPaused;
+    });
+  }
+
   void _startCountdown() {
     if (_remainingSeconds <= 0) return;
 
@@ -299,6 +332,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
 
       setState(() {
         _remainingSeconds = (_remainingSeconds - 1).clamp(0, _remainingSeconds);
+        _elapsedSeconds = _elapsedSeconds + 1;
       });
 
       if (_remainingSeconds == 0) {
@@ -323,7 +357,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
   }
 
   Future<void> _saveProgress() async {
-    if (_isPreview || _isCustomExam) return;
+    if (_isPreview) return;
     final attempt = _attempt;
     if (attempt == null ||
         attempt.attemptId.isEmpty ||
@@ -333,11 +367,17 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     }
 
     _isSaving = true;
-    final didSave = await _service.saveExamProgress(
-      attempt.attemptId,
-      timeRemainingSeconds: _remainingSeconds,
-      answers: _answerSubmissions,
-    );
+    final didSave = _isCustomExam
+        ? await _alignmentService.saveCustomExamProgress(
+            attempt.attemptId,
+            timeRemainingSeconds: _remainingSeconds,
+            answers: _answerSubmissions,
+          )
+        : await _service.saveExamProgress(
+            attempt.attemptId,
+            timeRemainingSeconds: _remainingSeconds,
+            answers: _answerSubmissions,
+          );
     _isSaving = false;
 
     if (!mounted) return;
@@ -404,13 +444,17 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
     await _saveProgress();
 
     final attemptId = _attempt?.attemptId;
-    if (!_isCustomExam && attemptId != null && attemptId.isNotEmpty) {
+    if (attemptId != null && attemptId.isNotEmpty) {
       try {
-        final state = await _service.pauseExamAttempt(attemptId);
-        if (mounted && state.timeRemainingSeconds > 0) {
-          setState(() {
-            _remainingSeconds = state.timeRemainingSeconds;
-          });
+        final state = _isCustomExam
+            ? await _alignmentService.pauseCustomExamAttempt(
+                attemptId,
+                timeRemainingSeconds: _remainingSeconds,
+                answers: _answerSubmissions,
+              )
+            : await _service.pauseExamAttempt(attemptId);
+        if (mounted) {
+          _applyAttemptState(state);
         }
       } catch (_) {
         // Fallback to local pause if backend call fails
@@ -520,15 +564,26 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
 
   Future<void> _resumeAttempt() async {
     final attemptId = _attempt?.attemptId;
-    if (!_isCustomExam && attemptId != null && attemptId.isNotEmpty) {
+    if (attemptId != null && attemptId.isNotEmpty) {
       try {
-        final state = await _service.resumeExamAttempt(attemptId);
-        if (mounted && state.timeRemainingSeconds > 0) {
-          setState(() {
-            _remainingSeconds = state.timeRemainingSeconds;
-          });
+        final state = _isCustomExam
+            ? await _alignmentService.resumeCustomExamAttempt(attemptId)
+            : await _service.resumeExamAttempt(attemptId);
+        if (mounted) {
+          _applyAttemptState(state);
         }
-      } catch (_) {}
+      } catch (e) {
+        if (mounted) {
+          AppSnackBar.showError(
+            context,
+            AppErrorState.friendlyMessage(
+              e,
+              fallbackMessage: 'Unable to resume exam. Please try again.',
+            ),
+          );
+          return;
+        }
+      }
     }
     if (mounted) {
       setState(() {
@@ -863,13 +918,17 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
       }
 
       final attemptId = attempt.attemptId;
-      if (!_isCustomExam && attemptId.isNotEmpty) {
+      if (attemptId.isNotEmpty) {
         try {
-          final state = await _service.pauseExamAttempt(attemptId);
-          if (mounted && state.timeRemainingSeconds > 0) {
-            setState(() {
-              _remainingSeconds = state.timeRemainingSeconds;
-            });
+          final state = _isCustomExam
+              ? await _alignmentService.pauseCustomExamAttempt(
+                  attemptId,
+                  timeRemainingSeconds: _remainingSeconds,
+                  answers: _answerSubmissions,
+                )
+              : await _service.pauseExamAttempt(attemptId);
+          if (mounted) {
+            _applyAttemptState(state);
           }
         } catch (_) {
           // Progress is already saved; leave the exam locally paused if the
@@ -1288,7 +1347,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => context.push(RouteNames.payments),
+              onPressed: () => context.go(RouteNames.payments),
               style: OutlinedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: const Color(0xFF1E5BB0),
@@ -1319,7 +1378,7 @@ class _NationalExamAttemptScreenState extends State<NationalExamAttemptScreen>
 
   /// Top white timer card showing remaining countdown & secondary elapsed time
   Widget _buildTimerCard() {
-    final elapsedSeconds = max(0, _initialSeconds - _remainingSeconds);
+    final elapsedSeconds = _elapsedSeconds;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

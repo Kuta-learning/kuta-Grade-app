@@ -159,7 +159,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ResponsiveLayout.vGap(context, 12),
               ProfileActionButtons(
                 onEditProfile: () => _openEditProfile(context),
-                onPayments: () => _openPayments(context),
               ),
               ResponsiveLayout.vGap(context, 12),
               ProfileActivationCodeCard(paymentService: widget.paymentService),
@@ -176,10 +175,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _openEditProfile(BuildContext context) {
     context.push(RouteNames.editProfile);
-  }
-
-  void _openPayments(BuildContext context) {
-    context.push(RouteNames.payments);
   }
 }
 

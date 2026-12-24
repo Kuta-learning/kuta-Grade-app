@@ -29,11 +29,6 @@ import '../../features/payments/screens/payments_screen.dart';
 import '../../features/grades/screens/high_school_notes_screen.dart';
 import '../../features/grades/screens/note_detail_screen.dart';
 import '../../features/grades/screens/lesson_detail_screen.dart';
-import '../../features/grades/screens/courses_screen.dart';
-import '../../features/grades/screens/course_detail_screen.dart';
-import '../../features/grades/screens/chapter_study_screen.dart';
-import '../../features/grades/screens/quiz_screen.dart';
-import '../../features/grades/screens/quiz_result_screen.dart';
 import '../../features/grades/models/national_exam_models.dart';
 import 'route_names.dart';
 
@@ -165,15 +160,6 @@ class AppRouter {
             },
           ),
           GoRoute(
-            path: RouteNames.courses,
-            name: 'courses',
-            builder: (context, state) {
-              final gradeStr = state.uri.queryParameters['gradeLevel'];
-              final grade = gradeStr != null ? int.tryParse(gradeStr) : null;
-              return CoursesScreen(initialGradeLevel: grade);
-            },
-          ),
-          GoRoute(
             path: RouteNames.bookmarks,
             name: 'bookmarks',
             builder: (context, state) => const BookmarksScreen(),
@@ -184,26 +170,26 @@ class AppRouter {
             builder: (context, state) => const HighSchoolNotesScreen(),
           ),
           GoRoute(
+            path: RouteNames.payments,
+            name: 'payments',
+            builder: (context, state) {
+              final tabParam = state.uri.queryParameters['tab'];
+              final initialTab = int.tryParse(tabParam ?? '0') ?? 0;
+              return PaymentsScreen(initialTabIndex: initialTab);
+            },
+          ),
+          GoRoute(
             path: RouteNames.profile,
             name: 'profile',
             builder: (context, state) => const ProfileScreen(),
           ),
         ],
       ),
-      // ── Profile Edit & Payments ────────────────────────────────
+      // ── Profile Edit ───────────────────────────────────────────
       GoRoute(
         path: RouteNames.editProfile,
         name: 'editProfile',
         builder: (context, state) => const EditProfileScreen(),
-      ),
-      GoRoute(
-        path: RouteNames.payments,
-        name: 'payments',
-        builder: (context, state) {
-          final tabParam = state.uri.queryParameters['tab'];
-          final initialTab = int.tryParse(tabParam ?? '0') ?? 0;
-          return PaymentsScreen(initialTabIndex: initialTab);
-        },
       ),
       // ── DEV ONLY: Animation preview ────────────────────────────
       GoRoute(
@@ -258,68 +244,6 @@ class AppRouter {
             topicId: topicId,
             topicName: topicName,
             year: yearStr != null ? int.tryParse(yearStr) : null,
-          );
-        },
-      ),
-      GoRoute(
-        path: RouteNames.courseDetail,
-        name: 'courseDetail',
-        builder: (context, state) {
-          final courseId = state.uri.queryParameters['courseId'] ?? '';
-          final title = state.uri.queryParameters['title'] ?? 'Course Details';
-          final grade =
-              int.tryParse(state.uri.queryParameters['gradeLevel'] ?? '12') ??
-              12;
-          return CourseDetailScreen(
-            courseId: courseId,
-            title: title,
-            gradeLevel: grade,
-          );
-        },
-      ),
-      GoRoute(
-        path: RouteNames.chapterStudy,
-        name: 'chapterStudy',
-        builder: (context, state) {
-          final lessonId = state.uri.queryParameters['lessonId'];
-          final chapterId = state.uri.queryParameters['chapterId'];
-          final lessonTitle =
-              state.uri.queryParameters['lessonTitle'] ?? 'Lesson Study';
-          final chapterTitle =
-              state.uri.queryParameters['chapterTitle'] ?? 'Unit Overview';
-          final courseTitle =
-              state.uri.queryParameters['courseTitle'] ?? 'Course';
-          return ChapterStudyScreen(
-            lessonId: lessonId,
-            chapterId: chapterId,
-            lessonTitle: lessonTitle,
-            chapterTitle: chapterTitle,
-            courseTitle: courseTitle,
-          );
-        },
-      ),
-      GoRoute(
-        path: RouteNames.quiz,
-        name: 'quiz',
-        builder: (context, state) {
-          final quizId =
-              state.uri.queryParameters['quizId'] ?? 'quiz-12-unit-1';
-          final title =
-              state.uri.queryParameters['title'] ?? 'National Exam Simulator';
-          return QuizScreen(quizId: quizId, title: title);
-        },
-      ),
-      GoRoute(
-        path: RouteNames.quizResult,
-        name: 'quizResult',
-        builder: (context, state) {
-          final attemptId = state.uri.queryParameters['attemptId'] ?? '';
-          final quizId = state.uri.queryParameters['quizId'];
-          final title = state.uri.queryParameters['title'] ?? 'Quiz Assessment';
-          return QuizResultScreen(
-            attemptId: attemptId,
-            quizId: quizId,
-            quizTitle: title,
           );
         },
       ),
@@ -523,7 +447,7 @@ class MainGradeAppShell extends StatefulWidget {
 
 class _MainGradeAppShellState extends State<MainGradeAppShell> {
   /// Global keys for the 4 bottom-nav tabs, visited in tour order:
-  /// Exams, Notes, Practice, Profile.
+  /// Exams, Notes, Payments, Profile.
   final List<GlobalKey> _navItemKeys = List.generate(
     4,
     (_) => GlobalKey(debugLabel: 'introNavItem'),
@@ -535,17 +459,15 @@ class _MainGradeAppShellState extends State<MainGradeAppShell> {
     if (location.startsWith(RouteNames.profile)) {
       return 3;
     }
+    if (location.startsWith(RouteNames.payments)) {
+      return 2;
+    }
     if (location.startsWith(RouteNames.highSchoolNotes) ||
         location.startsWith(RouteNames.noteDetail)) {
       return 1;
     }
     if (location.startsWith(RouteNames.subjectDetail)) {
       return 1;
-    }
-    if (location.startsWith(RouteNames.courses) ||
-        location.startsWith(RouteNames.courseDetail) ||
-        location.startsWith(RouteNames.chapterStudy)) {
-      return 2;
     }
     // 0 is for exams (examSimulator, grade12MatricExam, subjectExams, bookmarks)
     return 0;
@@ -560,7 +482,7 @@ class _MainGradeAppShellState extends State<MainGradeAppShell> {
         context.go(RouteNames.highSchoolNotes);
         break;
       case 2:
-        context.go(RouteNames.courses);
+        context.go(RouteNames.payments);
         break;
       case 3:
         context.go(RouteNames.profile);

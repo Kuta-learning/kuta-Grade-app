@@ -39,23 +39,27 @@ class DashboardIntroOverlay extends StatefulWidget {
     CoachMarkStep(
       title: 'Exams',
       body:
-          'Start here for national exam simulators, past papers and '
-          'bookmarked questions.',
+          'Start here for national exam simulators, custom filtered exams, '
+          'past papers and bookmarked questions.',
       targetKey: navItemKeys[0],
     ),
     CoachMarkStep(
       title: 'Notes',
-      body: 'Short notes and chapter lessons for every high-school subject.',
+      body: 'Short notes and topic-aligned study guides for your grade.',
       targetKey: navItemKeys[1],
     ),
     CoachMarkStep(
-      title: 'Practice',
-      body: 'Practice courses and chapter-by-chapter study sessions.',
+      title: 'Payments',
+      body:
+          'Unlock exam bundles, Short Notes packages, or check your purchase '
+          'history anytime via Chapa or school activation codes.',
       targetKey: navItemKeys[2],
     ),
     CoachMarkStep(
       title: 'Profile',
-      body: 'Your profile, progress stats and app settings live here.',
+      body:
+          'Manage your profile, redeem school activation codes and access app '
+          'settings here.',
       targetKey: navItemKeys[3],
     ),
   ];

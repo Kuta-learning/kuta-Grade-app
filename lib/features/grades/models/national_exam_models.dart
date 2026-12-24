@@ -350,6 +350,8 @@ class ExamAttempt {
   final bool isCustomExam;
   final String? title;
   final int? durationMinutes;
+  final int? elapsedSeconds;
+  final DateTime? startedAt;
   final int? totalQuestions;
   final int? lockedExamsCount;
   final int? passingScore;
@@ -372,6 +374,8 @@ class ExamAttempt {
     this.isCustomExam = false,
     this.title,
     this.durationMinutes,
+    this.elapsedSeconds,
+    this.startedAt,
     this.totalQuestions,
     this.lockedExamsCount,
     this.passingScore,
@@ -395,8 +399,15 @@ class ExamAttempt {
         (json['exam'] is String ? json['exam'] as String : null) ??
         '';
 
-    // Parse savedAnswers if present (e.g. from resume or start)
-    final savedAnswers = (json['savedAnswers'] as List<dynamic>?) ?? const [];
+    // Parse savedAnswers if present (e.g. from start, resume, or GET detail)
+    final rawSavedAnswers = json['savedAnswers'];
+    final rawFallbackAnswers =
+        json['status']?.toString().toUpperCase() != 'SUBMITTED'
+        ? json['answers']
+        : null;
+    final savedAnswers = rawSavedAnswers is List && rawSavedAnswers.isNotEmpty
+        ? rawSavedAnswers
+        : (rawFallbackAnswers is List ? rawFallbackAnswers : const []);
     final savedAnswerMap = <String, Map<String, dynamic>>{};
     for (final a in savedAnswers) {
       final aMap = _examMap(a);
@@ -468,6 +479,10 @@ class ExamAttempt {
       durationMinutes:
           _examInt(json['durationMinutes']) ??
           _examInt(examObj?['durationMinutes']),
+      elapsedSeconds: _examInt(json['elapsedSeconds']),
+      startedAt: json['startedAt'] != null
+          ? DateTime.tryParse(json['startedAt'].toString())
+          : null,
       totalQuestions:
           _examInt(json['totalQuestions']) ??
           _examInt(examObj?['totalQuestions']) ??
@@ -505,12 +520,18 @@ class AttemptStateResponse {
   final String attemptId;
   final String status;
   final int timeRemainingSeconds;
+  final int? elapsedSeconds;
+  final int? durationMinutes;
+  final DateTime? startedAt;
 
   const AttemptStateResponse({
     required this.message,
     required this.attemptId,
     required this.status,
     required this.timeRemainingSeconds,
+    this.elapsedSeconds,
+    this.durationMinutes,
+    this.startedAt,
   });
 
   bool get isPaused => status.toUpperCase() == 'PAUSED';
@@ -522,6 +543,11 @@ class AttemptStateResponse {
       attemptId: json['attemptId']?.toString() ?? json['id']?.toString() ?? '',
       status: json['status']?.toString() ?? 'IN_PROGRESS',
       timeRemainingSeconds: _examInt(json['timeRemainingSeconds']) ?? 0,
+      elapsedSeconds: _examInt(json['elapsedSeconds']),
+      durationMinutes: _examInt(json['durationMinutes']),
+      startedAt: json['startedAt'] != null
+          ? DateTime.tryParse(json['startedAt'].toString())
+          : null,
     );
   }
 }
@@ -569,6 +595,7 @@ class ExamQuestionReviewItem {
   final String? correctOptionLabel;
   final String? correctOptionImageUrl;
   final bool isCorrect;
+
   /// Non-null when the backend explicitly supplied a grading verdict
   /// (e.g. `isCorrect: true/false`, `status: CORRECT/INCORRECT`, or a
   /// matching/mismatching `correctOption`).
@@ -720,7 +747,8 @@ class ExamQuestionReviewItem {
         _examString(qObj?['correctOptionImageUrl']);
 
     // Check correctAnswer / correctOption / answer objects (OpenAPI contract)
-    final caMap = _examMap(json['correctAnswer']) ?? _examMap(qObj?['correctAnswer']);
+    final caMap =
+        _examMap(json['correctAnswer']) ?? _examMap(qObj?['correctAnswer']);
     if (caMap != null) {
       correctOptId ??=
           _examString(caMap['optionId']) ?? _examString(caMap['id']);
@@ -730,7 +758,8 @@ class ExamQuestionReviewItem {
       correctOptImageUrl ??= _examImageUrl(caMap);
     }
 
-    final coMap = _examMap(json['correctOption']) ?? _examMap(qObj?['correctOption']);
+    final coMap =
+        _examMap(json['correctOption']) ?? _examMap(qObj?['correctOption']);
     if (coMap != null) {
       correctOptId ??=
           _examString(coMap['id']) ?? _examString(coMap['optionId']);
@@ -743,8 +772,7 @@ class ExamQuestionReviewItem {
           _examString(qObj?['correctOption']);
     }
 
-    final rawCorrectIds =
-        json['correctOptionIds'] ?? qObj?['correctOptionIds'];
+    final rawCorrectIds = json['correctOptionIds'] ?? qObj?['correctOptionIds'];
     if (correctOptId == null &&
         rawCorrectIds is List &&
         rawCorrectIds.isNotEmpty) {
@@ -895,8 +923,7 @@ class ExamQuestionReviewItem {
       isCorrect: isCorrect,
       gradedCorrect: explicitCorrect,
       explanation:
-          _examString(json['explanation']) ??
-          _examString(qObj?['explanation']),
+          _examString(json['explanation']) ?? _examString(qObj?['explanation']),
       explanationImageUrl:
           _examString(json['explanationImageUrl']) ??
           _examString(qObj?['explanationImageUrl']),

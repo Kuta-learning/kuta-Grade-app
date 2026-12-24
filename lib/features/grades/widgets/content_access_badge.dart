@@ -154,7 +154,7 @@ Future<void> showPurchasePrompt(
         ElevatedButton.icon(
           onPressed: () {
             Navigator.of(dialogContext).pop();
-            context.push(RouteNames.payments);
+            context.go(RouteNames.payments);
           },
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.orange500,

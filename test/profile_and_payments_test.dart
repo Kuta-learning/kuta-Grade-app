@@ -290,7 +290,7 @@ void main() {
   });
 
   testWidgets(
-    'ProfileScreen shows Edit Profile + Payments buttons, Activation Code card, and removes Subscription & Points',
+    'ProfileScreen shows Edit Profile button, Activation Code card, and removes Payments button, Subscription & Points',
     (tester) async {
       final profileService = _FakeProfileService();
       final paymentService = _FakePaymentService();
@@ -334,7 +334,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.text('Payments'), findsOneWidget);
+      expect(find.text('Payments'), findsNothing);
 
       // Subscription & points removed
       expect(find.text('Manage Subscription'), findsNothing);
@@ -352,10 +352,10 @@ void main() {
       expect(paymentService.lastRedeemedCode, 'KUTA-9999-ABCD');
       expect(find.text('School: Menelik II Preparatory'), findsOneWidget);
 
-      // Tapping Payments routes to /payments
-      await tester.tap(find.text('Payments'));
+      // Tapping Edit Profile routes to /profile/edit
+      await tester.tap(find.text('Edit Profile'));
       await tester.pumpAndSettle();
-      expect(pushedRoute, '/payments');
+      expect(pushedRoute, '/profile/edit');
     },
   );
 

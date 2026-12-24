@@ -59,11 +59,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         imageAsset: AssetConstants.onboardingImage1,
       ),
 
-      // Slide 2: Learn at Your Pace
+      // Slide 2: Study Notes & Flexible Access
       _OnboardingPageData(
-        title: 'Learn at Your Pace',
+        title: 'Study Notes & Access',
         description:
-            'Interactive lessons with videos, audio and quizzes designed to keep you engaged and motivated every day.',
+            'Review topic-aligned short notes and easily unlock exam bundles or notes in the Payments tab via Chapa or school activation codes.',
         imageAsset: AssetConstants.onboardingImage2,
       ),
 
@@ -71,7 +71,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _OnboardingPageData(
         title: 'Track Your Progress',
         description:
-            'See how far you\'ve come. Complete lessons, earn badges and show your achievements to the world!',
+            'Review your exam scores, accuracy, and custom filtered exam history anytime to focus on topics that matter most.',
         imageAsset: AssetConstants.onboardingImage3,
       ),
     ];
