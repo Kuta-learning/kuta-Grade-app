@@ -460,6 +460,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       appBar: AppBar(
         backgroundColor: AppColors.brandPrimary,
         foregroundColor: Colors.white,
+        automaticallyImplyLeading: false,
         elevation: 0,
         title: Text(
           'Payments & Bundles',
@@ -545,7 +546,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
           left: 16,
           top: 16,
           right: 16,
-          bottom: 32,
+          bottom: 108,
         ),
         children: [
           Center(

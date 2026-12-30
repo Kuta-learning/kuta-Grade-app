@@ -358,7 +358,7 @@ class _HelpCenterDropdown extends StatelessWidget {
         const _InfoBullet(
           title: 'Unlocking Exams & Short Notes',
           body:
-              'Tap the Payments button on your Profile to select specific exams, full subjects, exam years, or Short Notes packages.',
+              'Open the Payments tab in the bottom navigation bar to select specific exams, full subjects, exam years, or Short Notes packages.',
         ),
         ResponsiveLayout.vGap(context, 10),
         const _InfoBullet(

@@ -384,7 +384,6 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(find.text('Kuta Learning'), findsOneWidget);
           expect(find.text('Edit Profile'), findsOneWidget);
-          expect(find.text('Payments'), findsOneWidget);
           expect(find.text('School Activation Code'), findsOneWidget);
           expect(find.text('Logout'), findsOneWidget);
         },
@@ -531,16 +530,12 @@ void main() {
       final editButton = find
           .ancestor(of: find.text('Edit Profile'), matching: find.byType(InkWell))
           .first;
-      final paymentsButton = find
-          .ancestor(of: find.text('Payments'), matching: find.byType(InkWell))
-          .first;
       final activateButton = find.widgetWithText(ElevatedButton, 'Activate');
       final logoutButton = find
           .ancestor(of: find.text('Logout'), matching: find.byType(InkWell))
           .first;
 
       expect(tester.getSize(editButton).height, greaterThanOrEqualTo(48.0));
-      expect(tester.getSize(paymentsButton).height, greaterThanOrEqualTo(48.0));
       expect(tester.getSize(activateButton).height, greaterThanOrEqualTo(48.0));
       expect(tester.getSize(logoutButton).height, greaterThanOrEqualTo(48.0));
     });

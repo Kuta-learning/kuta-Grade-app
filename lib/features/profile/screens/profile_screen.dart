@@ -66,13 +66,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           return Scaffold(
             extendBody: true,
             backgroundColor: const Color(0xFFF8F9FA),
-            appBar: _ProfileAppBar(
-              onNotificationsPressed: () => AppSnackBar.showInfo(
-                context,
-                'No new notifications right now.',
-                title: 'Notifications',
-              ),
-            ),
+            appBar: const _ProfileAppBar(),
             body: SafeArea(
               top: false,
               bottom: false,
@@ -159,7 +153,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ResponsiveLayout.vGap(context, 12),
               ProfileActionButtons(
                 onEditProfile: () => _openEditProfile(context),
-                onPayments: () => _openPayments(context),
               ),
               ResponsiveLayout.vGap(context, 12),
               ProfileActivationCodeCard(paymentService: widget.paymentService),
@@ -177,18 +170,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _openEditProfile(BuildContext context) {
     context.push(RouteNames.editProfile);
   }
-
-  void _openPayments(BuildContext context) {
-    context.push(RouteNames.payments);
-  }
 }
 
 /// Navy/Royal blue app bar matching Screenshot 1:
-/// "Kuta Learning" title and notification bell (no back arrow on this main tab screen).
+/// "Kuta Learning" title (no back arrow on this main tab screen).
 class _ProfileAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final VoidCallback? onNotificationsPressed;
-
-  const _ProfileAppBar({this.onNotificationsPressed});
+  const _ProfileAppBar();
 
   @override
   Size get preferredSize => const Size.fromHeight(56);
@@ -212,18 +199,6 @@ class _ProfileAppBar extends StatelessWidget implements PreferredSizeWidget {
             )
             .responsive(context),
       ),
-      actions: [
-        IconButton(
-          icon: Icon(
-            Icons.notifications_none_rounded,
-            color: Colors.white,
-            size: ResponsiveLayout.size(context, 24.0, min: 22.0),
-          ),
-          tooltip: 'Notifications',
-          onPressed: onNotificationsPressed,
-        ),
-        ResponsiveLayout.hGap(context, 4),
-      ],
     );
   }
 }

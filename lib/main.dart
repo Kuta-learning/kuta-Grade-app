@@ -9,7 +9,6 @@ import 'core/storage/shared_prefs_storage.dart';
 import 'features/authentication/services/api_auth_service.dart';
 import 'features/authentication/bloc/auth_bloc.dart';
 import 'features/grades/bloc/grades_bloc.dart';
-import 'features/grades/services/api_courses_service.dart';
 import 'features/grades/services/api_notes_service.dart';
 import 'features/profile/bloc/profile_bloc.dart';
 import 'features/profile/services/api_profile_service.dart';
@@ -55,7 +54,6 @@ void main() async {
   apiClient.onSessionExpired = () => authBloc.add(const SessionExpired());
 
   final notesService = ApiNotesService(apiClient: apiClient);
-  final coursesService = ApiCoursesService(apiClient: apiClient);
   final profileService = ApiProfileService(
     apiClient: apiClient,
     storage: storage,
@@ -67,7 +65,6 @@ void main() async {
       providers: [
         BlocProvider<AuthBloc>.value(value: authBloc),
         BlocProvider<NotesBloc>(create: (_) => NotesBloc(notesService)),
-        BlocProvider<CoursesBloc>(create: (_) => CoursesBloc(coursesService)),
         BlocProvider<ProfileBloc>(
           // Lazy: no profile fetch until the Profile screen requests it.
           create: (_) => ProfileBloc(profileService),

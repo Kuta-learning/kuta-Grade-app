@@ -53,11 +53,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Slide 2 text
-    expect(find.text('Learn at Your Pace'), findsOneWidget);
+    expect(find.text('Study Notes & Access'), findsOneWidget);
     expect(find.text('Next'), findsOneWidget);
     expect(
       find.text(
-        'Interactive lessons with videos, audio and quizzes designed to keep you engaged and motivated every day.',
+        'Review topic-aligned short notes and easily unlock exam bundles or notes in the Payments tab via Chapa or school activation codes.',
       ),
       findsOneWidget,
     );
@@ -71,7 +71,7 @@ void main() {
     expect(find.text('Get Started'), findsOneWidget);
     expect(
       find.text(
-        'See how far you\'ve come. Complete lessons, earn badges and show your achievements to the world!',
+        'Review your exam scores, accuracy, and custom filtered exam history anytime to focus on topics that matter most.',
       ),
       findsOneWidget,
     );

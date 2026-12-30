@@ -113,6 +113,14 @@ class ApiEndpoints {
   static const String studentQuestions = '/student/questions';
   static const String customExamStart = '/student/custom-exams/start';
   static const String customExamHistory = '/student/custom-exams/history';
+  static String customExamSaveProgress(String attemptId) =>
+      '/student/custom-exams/$attemptId/save-progress';
+  static String customExamPause(String attemptId) =>
+      '/student/custom-exams/$attemptId/pause';
+  static String customExamResume(String attemptId) =>
+      '/student/custom-exams/$attemptId/resume';
+  static String customExamRetake(String attemptId) =>
+      '/student/custom-exams/$attemptId/retake';
   static String customExamSubmit(String attemptId) =>
       '/student/custom-exams/$attemptId/submit';
   static String customExamDetail(String attemptId) =>
@@ -126,62 +134,6 @@ class ApiEndpoints {
   static const String upload = '/upload';
   static const String uploadDownload = '/upload/download';
 
-  // ── Grades Courses, Lessons & Quizzes ──────────────────────────────────────
-  static String coursesByGrade(dynamic gradeLevel) =>
-      '/courses?gradeLevel=$gradeLevel';
-  static String courseDetail(String courseId) => '/courses/$courseId';
-  static String courseChapters(String courseId) =>
-      '/courses/$courseId/chapters';
-  static String chapterTopics(String courseId, String chapterId) =>
-      '/courses/$courseId/chapters/$chapterId/topics';
-  static String topicLessons(
-    String courseId,
-    String chapterId,
-    String topicId,
-  ) => '/courses/$courseId/chapters/$chapterId/topics/$topicId/lessons';
-  static String lessonContents(
-    String courseId,
-    String chapterId,
-    String topicId,
-    String lessonId,
-  ) =>
-      '/courses/$courseId/chapters/$chapterId/topics/$topicId/lessons/$lessonId/contents';
-  static String courseProgress(String courseId) =>
-      '/progress/courses/$courseId';
-  static String lessonView(String lessonId) => '/lessons/$lessonId';
-  static String completeLesson(String lessonId) =>
-      '/progress/lessons/$lessonId/complete';
-  static String quizDetail(String quizId) => '/quizzes/$quizId';
-  static String submitQuiz(String quizId) => '/quizzes/$quizId/submit';
-  static String quizAttemptReview(String attemptId) =>
-      '/quizzes/attempts/$attemptId';
-  static String topicQuiz(String courseId, String chapterId, String topicId) =>
-      '/courses/$courseId/chapters/$chapterId/topics/$topicId/quiz';
-  static String topicQuizAvailability(
-    String courseId,
-    String chapterId,
-    String topicId,
-  ) =>
-      '/courses/$courseId/chapters/$chapterId/topics/$topicId/quiz/availability';
-  static String topicQuizAttempts(
-    String courseId,
-    String chapterId,
-    String topicId,
-  ) => '/courses/$courseId/chapters/$chapterId/topics/$topicId/quiz/attempts';
-  static String startTopicQuizAttempt(
-    String courseId,
-    String chapterId,
-    String topicId,
-    String quizId,
-  ) =>
-      '/courses/$courseId/chapters/$chapterId/topics/$topicId/quiz/$quizId/start';
-  static String submitTopicQuizAttempt(
-    String courseId,
-    String chapterId,
-    String topicId,
-    String quizId,
-  ) =>
-      '/courses/$courseId/chapters/$chapterId/topics/$topicId/quiz/$quizId/submit';
 
   // ── Practice ───────────────────────────────────────────────────────────────
   static const String practiceRandomQuestion = '/practice/random-question';

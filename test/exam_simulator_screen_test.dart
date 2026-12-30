@@ -190,7 +190,7 @@ void main() {
       expect(find.byType(GradeBottomNavBar), findsOneWidget);
       expect(find.byIcon(Icons.dashboard_rounded), findsOneWidget);
       expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
-      expect(find.byIcon(Icons.edit_note_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.edit_note_rounded), findsNothing);
       expect(find.byIcon(Icons.person_outline_rounded), findsOneWidget);
     },
   );

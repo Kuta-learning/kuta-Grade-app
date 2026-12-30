@@ -4,7 +4,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../models/content_access.dart';
 import '../models/note_models.dart';
-import 'content_access_badge.dart';
 
 /// Reusable card displaying an individual chapter note item with Read and Download actions.
 class NoteChapterCard extends StatelessWidget {
@@ -33,7 +32,7 @@ class NoteChapterCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row: Chapter number badge + optional Read Completed badge
+          // Header row: Chapter number badge + completion state
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -57,39 +56,15 @@ class NoteChapterCard extends StatelessWidget {
                 ),
               ),
               if (chapter.isCompleted)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5E9),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFF81C784)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        size: 13,
-                        color: Color(0xFF2E7D32),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Read',
-                        style: const TextStyle(
-                          fontFamily: AppTypography.fontFamilyOpenSans,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF2E7D32),
-                        ),
-                      ),
-                    ],
+                const Text(
+                  'Read',
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF2E7D32),
                   ),
                 ),
-              const SizedBox(width: 6),
-              ContentAccessBadge(access: access, compact: true),
             ],
           ),
           const SizedBox(height: 10),
@@ -175,82 +150,61 @@ class NoteChapterCard extends StatelessWidget {
           // Action buttons row (Read & Download)
           Row(
             children: [
-              // Read button (Orange if unread, Green if completed)
               Expanded(
                 child: InkWell(
                   onTap: onRead,
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    height: 35,
+                    height: 38,
                     decoration: BoxDecoration(
                       color: chapter.isCompleted
-                          ? const Color(0xFF2E7D32)
+                          ? const Color(0xFFEAF7EE)
                           : AppColors.orange500,
                       borderRadius: BorderRadius.circular(20),
+                      border: chapter.isCompleted
+                          ? Border.all(color: const Color(0xFFB9DCC3))
+                          : null,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          access.requiresPurchase
-                              ? Icons.lock_outline_rounded
-                              : chapter.isCompleted
-                              ? Icons.check_circle_outline
-                              : Icons.menu_book_outlined,
-                          size: 14,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          access.requiresPurchase
-                              ? 'Unlock'
-                              : chapter.isCompleted
-                              ? 'Completed'
-                              : 'Read',
-                          style: const TextStyle(
-                            fontFamily: AppTypography.fontFamilyOpenSans,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+                    alignment: Alignment.center,
+                    child: Text(
+                      access.requiresPurchase
+                          ? 'Unlock'
+                          : chapter.isCompleted
+                          ? 'Completed'
+                          : 'Read',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: chapter.isCompleted
+                            ? const Color(0xFF2E7D32)
+                            : Colors.white,
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 10),
-
-              // Download button (Light grey pill)
               Expanded(
                 child: InkWell(
                   onTap: onDownload,
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    height: 35,
+                    height: 38,
                     decoration: BoxDecoration(
                       color: AppColors.inputFill,
                       borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.borderVariant),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.file_download_outlined,
-                          size: 15,
-                          color: AppColors.orange500,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          access.requiresPurchase ? 'Unlock' : 'Download',
-                          style: const TextStyle(
-                            fontFamily: AppTypography.fontFamilyOpenSans,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.headlineDark,
-                          ),
-                        ),
-                      ],
+                    alignment: Alignment.center,
+                    child: Text(
+                      access.requiresPurchase ? 'Unlock' : 'Download',
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontFamilyOpenSans,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.headlineDark,
+                      ),
                     ),
                   ),
                 ),

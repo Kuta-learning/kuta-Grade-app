@@ -37,15 +37,15 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
   List<NoteSubjectItem>? _subjects;
   String? _curriculumType;
   int _studentGrade = 12;
-  int? _expandedSubjectIndex = 0; // Mathematics expanded by default (Grade 12)
-  Map<int, String> _selectedGrades = {
-    0: 'Grade 12',
-  }; // Grade 12 selected by default
+  int? _expandedSubjectIndex;
+  Map<int, String> _selectedGrades = {};
 
   @override
   void initState() {
     super.initState();
     _studentGrade = _resolveInitialStudentGrade();
+    _expandedSubjectIndex = null;
+    _selectedGrades = {};
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkCachedStorageGrade();
@@ -72,18 +72,16 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
             if (bloc.cachedStudentGrade != null) {
               _studentGrade = bloc.cachedStudentGrade!;
             }
-            _expandedSubjectIndex = bloc.cachedExpandedSubjectIndex;
-            _selectedGrades = Map<int, String>.from(bloc.cachedSelectedGrades);
+            _expandedSubjectIndex = null;
+            _selectedGrades = {};
           });
         }
-        if (needsRefresh || bloc.state is! NotesSubjectsLoaded) {
-          bloc.add(
-            LoadNotesSubjects(
-              forceRefresh: needsRefresh,
-              studentGrade: _studentGrade,
-            ),
-          );
+        if (mounted) {
+          setState(() => _subjects = null);
         }
+        bloc.add(
+          LoadNotesSubjects(forceRefresh: true, studentGrade: _studentGrade),
+        );
       } catch (_) {
         // BlocProvider unavailable — error shown via NotesError state
       }
@@ -104,6 +102,7 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
               mounted) {
             setState(() {
               _studentGrade = cachedGrade;
+              _subjects = null;
             });
             try {
               context.read<NotesBloc>().add(
@@ -234,48 +233,45 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // One shared blue surface for the toolbar and introduction.
-              ClipPath(
-                clipper: _NotesHeaderClipper(),
-                child: Container(
-                  width: double.infinity,
-                  color: AppColors.brandPrimary,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const GradeExamAppBar(
-                          title: 'Notes',
-                          showBackButton: false,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Your study resources, organized by subject.',
-                                style: AppTypography.titleMd.copyWith(
-                                  fontSize: 15,
-                                  color: Colors.white,
-                                  letterSpacing: -0.1,
-                                ),
+              Container(
+                width: double.infinity,
+                color: AppColors.brandPrimary,
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const GradeExamAppBar(
+                        title: 'Notes',
+                        showBackButton: false,
+                        actions: [],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Your study resources, organized by subject.',
+                              style: AppTypography.titleMd.copyWith(
+                                fontSize: 15,
+                                color: Colors.white,
+                                letterSpacing: -0.1,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Explore concise notes and study guides designed to help you learn smarter.',
-                                style: AppTypography.bodyMd.copyWith(
-                                  fontSize: 12,
-                                  height: 1.35,
-                                  color: Colors.white.withValues(alpha: 0.86),
-                                ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Explore concise notes and study guides designed to help you learn smarter.',
+                              style: AppTypography.bodyMd.copyWith(
+                                fontSize: 12,
+                                height: 1.35,
+                                color: Colors.white.withValues(alpha: 0.86),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -294,28 +290,15 @@ class _HighSchoolNotesScreenState extends State<HighSchoolNotesScreen> {
                               if (state.studentGrade != null) {
                                 _studentGrade = state.studentGrade!;
                               }
-                              _expandedSubjectIndex =
-                                  state.expandedSubjectIndex;
-                              _selectedGrades = Map<int, String>.from(
-                                state.selectedGrades,
-                              );
                             });
                           }
                         },
                         builder: (context, state) {
                           final displaySubjects = (state is NotesSubjectsLoaded)
                               ? state.subjects
-                              : (_subjects ?? bloc?.cachedSubjects);
-                          final displayExpanded = (state is NotesSubjectsLoaded)
-                              ? state.expandedSubjectIndex
-                              : (bloc?.cachedExpandedSubjectIndex ??
-                                    _expandedSubjectIndex);
-                          final displaySelected = (state is NotesSubjectsLoaded)
-                              ? state.selectedGrades
-                              : (_selectedGrades.isNotEmpty
-                                    ? _selectedGrades
-                                    : (bloc?.cachedSelectedGrades ??
-                                          const {0: 'Grade 12'}));
+                              : _subjects;
+                          final displayExpanded = _expandedSubjectIndex;
+                          final displaySelected = _selectedGrades;
 
                           final subjectCount = displaySubjects?.length ?? 0;
                           final subjectCountText = subjectCount > 0
@@ -690,15 +673,6 @@ class _SubjectCard extends StatelessWidget {
                               color: AppColors.textSecondary,
                             ),
                           ),
-                        ] else if (!isExpanded) ...[
-                          AppSpacing.vGap1,
-                          Text(
-                            'Select a grade level',
-                            style: AppTypography.bodyMd.copyWith(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
                         ],
                       ],
                     ),
@@ -730,7 +704,7 @@ class _SubjectCard extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.only(left: 56),
               child: Row(
@@ -739,26 +713,22 @@ class _SubjectCard extends StatelessWidget {
                     access: shortNoteAccess(subject.access),
                     compact: true,
                   ),
-                  const SizedBox(width: 10),
-                  Icon(
-                    isPrimary ? Icons.school_outlined : Icons.tune_rounded,
-                    size: 14,
-                    color: AppColors.brandBlue,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      isPrimary
-                          ? (subject.gradeBadge ?? 'Grade $studentGrade')
-                          : '${grades.length} grade levels available',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  if (!isPrimary) ...[
+                    const SizedBox(width: 10),
+                    const Icon(
+                      Icons.layers_outlined,
+                      size: 14,
+                      color: AppColors.brandBlue,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${grades.length} grades',
                       style: AppTypography.labelMdMedium.copyWith(
                         fontSize: 11.5,
                         color: AppColors.textSecondary,
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -928,34 +898,6 @@ class _SubjectCard extends StatelessWidget {
       'color': hexColor,
     });
   }
-}
-
-class _NotesHeaderClipper extends CustomClipper<Path> {
-  @override
-  Path getClip(Size size) {
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height - 9)
-      ..quadraticBezierTo(
-        size.width * 0.75,
-        size.height + 1,
-        size.width * 0.5,
-        size.height - 3,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.25,
-        size.height - 8,
-        0,
-        size.height - 3,
-      )
-      ..lineTo(0, 0)
-      ..close();
-    return path;
-  }
-
-  @override
-  bool shouldReclip(covariant _NotesHeaderClipper oldClipper) => false;
 }
 
 class _GradeTile extends StatelessWidget {

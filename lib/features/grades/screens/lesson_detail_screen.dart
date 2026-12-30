@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/router/route_names.dart';
+import '../../../core/widgets/app_error_state.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../bloc/grades_bloc.dart';
 import '../models/content_access.dart';
@@ -60,6 +61,8 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   String? _loadedRecommendationsKey;
   bool _isLoadingRecommendations = false;
   int _recommendationRequestId = 0;
+  String? _recommendationsError;
+  String? _recommendationsErrorKey;
   String? _progressMarkedChapterId;
   String? _lastActionMessage;
   String? _lastActionError;
@@ -71,22 +74,17 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     _alignmentService = widget.alignmentService ?? TopicAlignmentService();
     try {
       final bloc = context.read<NotesBloc>();
-      final cached = bloc.getCachedLesson(widget.chapterId);
-      if (cached != null &&
-          cached.chapterId.isNotEmpty &&
-          cached.chapterId == widget.chapterId) {
-        _lesson = cached;
-        _maybeLoadExamRecommendations(cached);
-      } else {
-        _lesson = null;
-        if (widget.topicId.isNotEmpty) {
-          _fetchExamRecommendations(
-            topicId: widget.topicId,
-            subjectId: widget.subjectId,
-            gradeLevel: _parseGradeLevel(widget.gradeLevel),
-            year: widget.year,
-          );
-        }
+      // Do not render cached lesson content while the backend revalidates
+      // entitlement. A cached purchase or institutional grant may have
+      // expired since it was persisted.
+      _lesson = null;
+      if (widget.topicId.isNotEmpty) {
+        _fetchExamRecommendations(
+          topicId: widget.topicId,
+          subjectId: widget.subjectId,
+          gradeLevel: _parseGradeLevel(widget.gradeLevel),
+          year: widget.year,
+        );
       }
       // Always forceRefresh to fetch fresh backend content, diagrams, resources
       bloc.add(LoadChapterLessonDetail(widget.chapterId, forceRefresh: true));
@@ -121,18 +119,28 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     if (lesson?.topicId != null && lesson!.topicId!.isNotEmpty) {
       return lesson.topicId;
     }
+    // The route topic is the selected Short Note topic. Prefer it over the
+    // first topic in a lesson payload, which may contain several topics.
+    if (widget.topicId.isNotEmpty) return widget.topicId;
     if (lesson != null) {
       for (final t in lesson.topics) {
         if (t.id.isNotEmpty) return t.id;
       }
     }
-    if (widget.topicId.isNotEmpty) return widget.topicId;
     return null;
   }
 
   String _resolveTopicName(LessonDetail? lesson) {
     if (lesson?.topicName != null && lesson!.topicName!.isNotEmpty) {
       return lesson.topicName!;
+    }
+    if (widget.topicName.isNotEmpty && widget.topicId.isNotEmpty) {
+      return widget.topicName;
+    }
+    if (lesson != null && widget.topicId.isNotEmpty) {
+      for (final t in lesson.topics) {
+        if (t.id == widget.topicId && t.name.isNotEmpty) return t.name;
+      }
     }
     if (lesson != null) {
       for (final t in lesson.topics) {
@@ -159,7 +167,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   ) => '$topicId|$subjectId|${gradeLevel ?? ''}|${year ?? ''}';
 
   void _maybeLoadExamRecommendations(LessonDetail lesson) {
-    if (lesson.access.requiresPurchase || lesson.access.isPreview) return;
+    if (!shortNoteAccess(lesson.access).canViewFullContent) return;
     final topicId = _resolveTopicId(lesson);
     if (topicId == null || topicId.isEmpty) return;
     final subjectId = _resolveSubjectId(lesson);
@@ -184,11 +192,14 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     String subjectId = '',
     int? gradeLevel,
     int? year,
+    bool forceRefresh = false,
   }) async {
     final key = _recKey(topicId, subjectId, gradeLevel, year);
     final reqId = ++_recommendationRequestId;
     setState(() {
       _isLoadingRecommendations = true;
+      _recommendationsError = null;
+      _recommendationsErrorKey = null;
       if (_loadedRecommendationsKey != key) {
         _examRecommendations = null;
       }
@@ -200,17 +211,25 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
         subjectId: subjectId,
         gradeLevel: gradeLevel,
         year: year,
+        forceRefresh: forceRefresh,
       );
       if (!mounted || reqId != _recommendationRequestId) return;
       setState(() {
         _examRecommendations = res;
         _loadedRecommendationsKey = key;
         _isLoadingRecommendations = false;
+        _recommendationsError = null;
+        _recommendationsErrorKey = null;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || reqId != _recommendationRequestId) return;
       setState(() {
         _isLoadingRecommendations = false;
+        _recommendationsError = AppErrorState.friendlyMessage(
+          error,
+          fallbackMessage: 'Unable to load related exams. Please try again.',
+        );
+        _recommendationsErrorKey = key;
       });
     }
   }
@@ -250,32 +269,10 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   }
 
   void _openTopicFilteredExams(LessonDetail lesson) {
-    final topicId = _resolveTopicId(lesson) ?? '';
-    final topicName = _resolveTopicName(lesson);
-    final subjectId = (lesson.subjectId != null && lesson.subjectId!.isNotEmpty)
-        ? lesson.subjectId!
-        : widget.subjectId;
-    final subjectName = lesson.subject.isNotEmpty
-        ? lesson.subject
-        : widget.subject;
-    final gradeNum =
-        _parseGradeLevel(lesson.gradeLevel) ??
-        _parseGradeLevel(widget.gradeLevel);
-    final year = lesson.year ?? widget.year;
-
-    if (subjectId.isEmpty) return;
-    context.push(
-      '${RouteNames.subjectExams}'
-      '?subject=${Uri.encodeComponent(subjectName)}'
-      '&subjectId=${Uri.encodeComponent(subjectId)}'
-      '${topicId.isNotEmpty ? '&topicId=${Uri.encodeComponent(topicId)}' : ''}'
-      '${topicName.isNotEmpty ? '&topicName=${Uri.encodeComponent(topicName)}' : ''}'
-      '${gradeNum != null ? '&gradeLevel=$gradeNum' : ''}'
-      '${year != null ? '&year=$year' : ''}',
-    );
+    context.go(RouteNames.examSimulator);
   }
 
-  void _onDownloadResource(LessonResource res) {
+  void _onDownloadResource(LessonResource res, ContentAccess access) {
     final url = res.downloadUrl.trim();
     if (url.isEmpty) {
       AppSnackBar.showError(context, 'No PDF is available for this resource.');
@@ -284,7 +281,10 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     AppSnackBar.showInfo(context, 'Opening ${res.title}...');
     try {
       context.read<NotesBloc>().add(
-        DownloadChapterPdfEvent(widget.chapterId, pdfUrl: url),
+        DownloadChapterPdfEvent(
+          widget.chapterId,
+          access: shortNoteAccess(access),
+        ),
       );
     } catch (_) {
       AppSnackBar.showError(context, 'Unable to open this PDF right now.');
@@ -301,7 +301,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   }
 
   void _markChapterReadIfNeeded(LessonDetail lesson) {
-    if (lesson.access.requiresPurchase || lesson.access.isPreview) return;
+    if (!shortNoteAccess(lesson.access).canViewFullContent) return;
     if (lesson.progressPercent >= 1.0) return;
     final chapterId = widget.chapterId.isNotEmpty
         ? widget.chapterId
@@ -367,16 +367,6 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                       ),
                     ),
                     const Spacer(),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.notifications_none_rounded,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-                      tooltip: 'Notifications',
-                      onPressed: () {},
-                    ),
-                    const SizedBox(width: 4),
                   ],
                 ),
               ),
@@ -483,7 +473,8 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
   }
 
   Widget _buildContent(LessonDetail lesson) {
-    if (lesson.access.requiresPurchase || lesson.access.isPreview) {
+    final access = shortNoteAccess(lesson.access);
+    if (!access.canViewFullContent) {
       return _buildLockedContent(lesson);
     }
 
@@ -623,14 +614,12 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                 for (final res in lesson.resources) ...[
                   LessonResourceCard(
                     resource: res,
-                    onDownload: () => _onDownloadResource(res),
+                    onDownload: () => _onDownloadResource(res, lesson.access),
                   ),
                   const SizedBox(height: 12),
                 ],
                 const SizedBox(height: 24),
               ],
-
-              _buildRelatedExamsSection(lesson),
 
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -645,7 +634,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                     ),
                   ),
                   Text(
-                    '${(progress * 100).round()}% Read',
+                    progress >= 1.0 ? 'Completed' : 'In progress',
                     style: const TextStyle(
                       fontFamily: AppTypography.fontFamilyOpenSans,
                       fontSize: 12,
@@ -671,6 +660,10 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
               ),
             ],
           ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 24, 14, 40),
+          child: _buildRelatedExamsSection(lesson),
         ),
       ],
     );
@@ -761,6 +754,9 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
     final rec = _loadedRecommendationsKey == expectedKey
         ? _examRecommendations
         : null;
+    final recommendationError = _recommendationsErrorKey == expectedKey
+        ? _recommendationsError
+        : null;
     final exams = rec?.exams ?? const <RecommendedExamItem>[];
     final questions =
         rec?.sampleQuestions ?? const <FilteredExamQuestionItem>[];
@@ -837,6 +833,17 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
                   color: AppColors.orange500,
                 ),
               ),
+            ),
+          )
+        else if (recommendationError != null)
+          _buildRelatedExamsError(
+            recommendationError,
+            onRetry: () => _fetchExamRecommendations(
+              topicId: topicId,
+              subjectId: subjectId,
+              gradeLevel: gradeNum,
+              year: year,
+              forceRefresh: true,
             ),
           )
         else ...[
@@ -1087,6 +1094,80 @@ class _LessonDetailScreenState extends State<LessonDetailScreen> {
         ],
         const SizedBox(height: 20),
       ],
+    );
+  }
+
+  Widget _buildRelatedExamsError(
+    String message, {
+    required VoidCallback onRetry,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.borderVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.cloud_off_rounded,
+              size: 20,
+              color: Color(0xFF94A3B8),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Unable to load related exams',
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.headlineDark,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  message,
+                  style: const TextStyle(
+                    fontFamily: AppTypography.fontFamilyOpenSans,
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: onRetry,
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Retry',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontFamilyOpenSans,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.orange900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

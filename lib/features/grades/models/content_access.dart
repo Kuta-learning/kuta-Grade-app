@@ -69,6 +69,7 @@ class ContentAccess {
   factory ContentAccess.fromJson(
     Map<String, dynamic> json, {
     ContentAccess? fallback,
+    bool forShortNotes = false,
   }) {
     final nested =
         _asMap(json['access']) ??
@@ -96,21 +97,28 @@ class ContentAccess {
             .trim()
             .toUpperCase();
 
-    final purchased =
+    final individualPurchase =
         _asBool(source['isPurchased']) == true ||
         _asBool(source['purchased']) == true ||
+        rawState == 'PURCHASED';
+
+    final genericUnlock =
         _asBool(source['hasAccess']) == true ||
         _asBool(source['isUnlocked']) == true ||
         _asBool(source['unlocked']) == true ||
-        rawState == 'PURCHASED' ||
         rawState == 'UNLOCKED' ||
         rawState == 'FULL_ACCESS';
 
-    final isFree =
+    final explicitFree =
         _asBool(source['isFree']) == true ||
         rawState == 'FREE' ||
         rawState == 'OPEN' ||
         rawState == 'PUBLIC';
+
+    final purchased =
+        individualPurchase || (!forShortNotes && genericUnlock);
+
+    final isFree = explicitFree || (forShortNotes && genericUnlock);
 
     final isPreview =
         rawState == 'PREVIEW' || rawState == 'LIMITED' || rawState == 'SAMPLE';
@@ -134,7 +142,9 @@ class ContentAccess {
         rawState == 'REQUIRES_PURCHASE';
 
     final price = _asNum(source['price'] ?? source['amount']);
-    final state = purchased
+    final state = (forShortNotes && explicitFree)
+        ? ContentAccessState.free
+        : purchased
         ? ContentAccessState.purchased
         : isFree
         ? ContentAccessState.free
@@ -264,3 +274,15 @@ ContentAccess resolveContentAccess(
 ContentAccess shortNoteAccess(ContentAccess access) => access.isPreview
     ? access.copyWith(state: ContentAccessState.locked)
     : access;
+
+/// Parses Short Notes access metadata with Short Notes rules: open-access notes
+/// stay FREE, generic unlock/entitlement flags (e.g. institutional licenses)
+/// grant availability without being labeled an individual purchase, and any
+/// preview state is locked.
+ContentAccess shortNoteAccessFromJson(
+  Map<String, dynamic> json, {
+  ContentAccess? fallback,
+}) =>
+    shortNoteAccess(
+      ContentAccess.fromJson(json, fallback: fallback, forShortNotes: true),
+    );

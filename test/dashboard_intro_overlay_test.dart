@@ -75,7 +75,7 @@ void main() {
         (tester) async {
       await pumpShell(tester);
 
-      // Welcome -> Exams -> Notes -> Practice -> Profile
+      // Welcome -> Exams -> Notes -> Payments -> Profile
       await tester.tap(find.text('Next'));
       await settle(tester);
       expect(find.text('Exams'), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
 
       await tester.tap(find.text('Next'));
       await settle(tester);
-      expect(find.text('Practice'), findsOneWidget);
+      expect(find.text('Payments'), findsOneWidget);
 
       await tester.tap(find.text('Next'));
       await settle(tester);

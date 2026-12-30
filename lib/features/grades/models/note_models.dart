@@ -107,7 +107,7 @@ class NoteItem {
       subjectId: json['subjectId']?.toString() ?? subjectMap?['id']?.toString(),
       gradeLevel: grade,
       year: year,
-      access: ContentAccess.fromJson(json),
+      access: shortNoteAccessFromJson(json),
     );
   }
 
@@ -326,7 +326,7 @@ class NoteSubjectItem {
       gradeBadge: gradeBadge,
       totalChapters: totalChapters,
       availableGrades: availableGrades,
-      access: ContentAccess.fromJson(json),
+      access: shortNoteAccessFromJson(json),
     );
   }
 
@@ -520,8 +520,18 @@ class ChapterNoteItem {
       topics: topics,
       content: json['content'] as String?,
       notes: notes,
-      access: ContentAccess.fromJson(json),
+      access: shortNoteAccessFromJson(json),
     );
+  }
+
+  String? get resolvedPdfUrl {
+    final direct = pdfUrl?.trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    for (final note in notes) {
+      final url = note.pdfUrl?.trim();
+      if (url != null && url.isNotEmpty) return url;
+    }
+    return null;
   }
 
   Map<String, dynamic> toJson() => {
@@ -707,7 +717,7 @@ class SubjectNotesDetail {
       availableGrades: availableGrades,
       availableTopics: availableTopics,
       curriculumType: curriculumType,
-      access: ContentAccess.fromJson(json),
+      access: shortNoteAccessFromJson(json),
     );
   }
 
@@ -1179,7 +1189,7 @@ class LessonDetail {
       pdfUrl: rawPdf != null ? resolveBackendUrl(rawPdf) : null,
       fileSize: rawFileSize,
       notes: parsedNotes,
-      access: ContentAccess.fromJson(json),
+      access: shortNoteAccessFromJson(json),
     );
   }
 

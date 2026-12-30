@@ -418,7 +418,7 @@ class RecommendedShortNoteItem {
       pdfUrl: rawPdf != null && rawPdf.isNotEmpty
           ? resolveBackendUrl(rawPdf)
           : null,
-      access: ContentAccess.fromJson(
+      access: shortNoteAccessFromJson(
         chapterMap != null ? {...chapterMap, ...json} : json,
       ),
     );

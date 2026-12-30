@@ -16,50 +16,11 @@ import 'notes_service.dart';
 /// 4. GET  /short-notes/chapters/:chapterId
 /// 5. POST /short-notes/chapters/:chapterId/progress
 /// 6. GET  /short-notes/chapters/:chapterId/download
-class ApiNotesService
-    implements
-        NotesService,
-        GradeAwareNotesService,
-        FilteredNotesService,
-        NotesProgressService {
+class ApiNotesService implements NotesService {
   final ApiClient _apiClient;
 
   ApiNotesService({ApiClient? apiClient})
     : _apiClient = apiClient ?? ApiClient();
-
-  /// Unwraps transport envelopes without discarding sibling fields from a
-  /// resource response. For example, `{ subject: {...}, chapters: [...] }`
-  /// must remain intact because `chapters` is part of the subject payload.
-  Map<String, dynamic>? _resourcePayload(
-    dynamic raw, {
-    List<String> nestedResourceKeys = const [],
-  }) {
-    var map = ApiResponse.asMap(raw);
-    if (map == null) return null;
-
-    final data = ApiResponse.asMap(map['data']);
-    if (data != null) map = <String, dynamic>{...map, ...data};
-
-    for (final key in nestedResourceKeys) {
-      final nested = ApiResponse.asMap(map[key]);
-      if (nested == null) continue;
-
-      final hasResourceFields = nested.keys.any(
-        (field) =>
-            field == 'chapters' ||
-            field == 'chapterId' ||
-            field == 'bodyText' ||
-            field == 'content' ||
-            field == 'learningObjectives' ||
-            field == 'downloadUrl' ||
-            (key != 'subject' && (field == 'id' || field == 'title')),
-      );
-      if (map.length == 1 || hasResourceFields) {
-        return <String, dynamic>{...map, ...nested};
-      }
-    }
-    return map;
-  }
 
   Never _throwError(DioException e, String fallback) {
     final status = e.response?.statusCode;
@@ -104,30 +65,18 @@ class ApiNotesService
 
   @override
   Future<List<NoteSubjectItem>> getShortNotesSubjects() async {
-    return getShortNotesSubjectsForGrade();
-  }
-
-  @override
-  Future<List<NoteSubjectItem>> getShortNotesSubjectsForGrade({
-    int? gradeLevel,
-    String? stream,
-  }) async {
     try {
       final response = await _apiClient.client.get(
         ApiEndpoints.shortNotesSubjects,
-        queryParameters: {'gradeLevel': ?gradeLevel, 'stream': ?stream},
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final data = _resourcePayload(response.data);
+        final data = ApiResponse.asMap(response.data);
         final list = ApiResponse.resourceList(
-          data ?? response.data,
+          response.data,
           keys: const ['subjects', 'items', 'results'],
         );
-        final rawStudentGrade = data?['studentGrade'];
-        final studentGrade = rawStudentGrade is num
-            ? rawStudentGrade.toInt()
-            : int.tryParse(rawStudentGrade?.toString() ?? '');
+        final studentGrade = (data?['studentGrade'] as num?)?.toInt();
         final curriculumType = data?['curriculumType'] as String?;
         return list
             .map(
@@ -165,9 +114,9 @@ class ApiNotesService
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final itemMap = _resourcePayload(
+        final itemMap = ApiResponse.resourceMap(
           response.data,
-          nestedResourceKeys: const ['detail'],
+          keys: const ['subject', 'detail', 'notes'],
         );
         if (itemMap != null) return SubjectNotesDetail.fromJson(itemMap);
       }
@@ -208,6 +157,7 @@ class ApiNotesService
       }
       throw Exception('Failed to filter short notes');
     } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return const [];
       _throwError(e, 'Failed to filter short notes');
     }
   }
@@ -220,9 +170,9 @@ class ApiNotesService
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final itemMap = _resourcePayload(
+        final itemMap = ApiResponse.resourceMap(
           response.data,
-          nestedResourceKeys: const ['chapter', 'note', 'detail'],
+          keys: const ['chapter', 'note', 'detail'],
         );
         if (itemMap != null) return LessonDetail.fromJson(itemMap);
       }
@@ -242,9 +192,7 @@ class ApiNotesService
         ApiEndpoints.chapterReadingProgress(chapterId),
         data: {'readPercentage': isRead ? 100 : 0, 'isRead': isRead},
       );
-      if (response.statusCode != null &&
-          response.statusCode! >= 200 &&
-          response.statusCode! < 300) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final map = ApiResponse.resourceMap(
           response.data,
           keys: const ['progress', 'readProgress', 'chapter'],

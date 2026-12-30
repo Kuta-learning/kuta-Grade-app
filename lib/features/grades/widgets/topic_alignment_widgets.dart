@@ -288,11 +288,12 @@ Future<void> openRecommendedShortNote(
   Future<void> Function()? onBeforeNavigate,
   VoidCallback? onAfterReturn,
 }) async {
-  if (note.access.requiresPurchase) {
+  final access = shortNoteAccess(note.access);
+  if (!access.canViewFullContent) {
     await showPurchasePrompt(
       context,
       contentTitle: note.title,
-      access: shortNoteAccess(note.access),
+      access: access,
     );
     return;
   }
@@ -1072,6 +1073,7 @@ class _RecommendedShortNoteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final access = shortNoteAccess(note.access);
     final subtitleParts = <String>[
       if (note.chapterNumber.isNotEmpty) 'Chapter ${note.chapterNumber}',
       if (note.gradeLevel != null) 'Grade ${note.gradeLevel}',
@@ -1120,11 +1122,8 @@ class _RecommendedShortNoteTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            if (note.access.requiresPurchase || note.access.isPreview)
-              ContentAccessBadge(
-                access: shortNoteAccess(note.access),
-                compact: true,
-              )
+            if (!access.canViewFullContent)
+              ContentAccessBadge(access: access, compact: true)
             else ...[
               const Text(
                 'Study',

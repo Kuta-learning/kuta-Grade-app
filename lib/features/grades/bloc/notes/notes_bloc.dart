@@ -19,7 +19,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
   final NotesService _notesService;
   final CacheManager _cacheManager;
 
-  int? _cachedExpandedSubjectIndex = 0;
+  Set<int> _cachedExpanded = {0};
   Map<int, String> _cachedSelectedGrades = {0: 'Grade 12'};
   String? _cachedCurriculumType;
   int? _cachedStudentGrade;
@@ -73,7 +73,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     );
   }
 
-  int? get cachedExpandedSubjectIndex => _cachedExpandedSubjectIndex;
+  Set<int> get cachedExpanded => _cachedExpanded;
   Map<int, String> get cachedSelectedGrades => _cachedSelectedGrades;
   String? get cachedCurriculumType => _cachedCurriculumType;
   int? get cachedStudentGrade => _cachedStudentGrade;
@@ -118,11 +118,9 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     final grade = _cachedStudentGrade ?? 12;
     final key = '${StorageKeys.notesSubjectsCache}_grade_$grade';
 
-    final memorySubjects = _cacheManager.getMemoryCached<List<NoteSubjectItem>>(
-      key,
-    );
-    final hasUsableMemory = memorySubjects != null && memorySubjects.isNotEmpty;
-    if (!hasUsableMemory || event.forceRefresh || state is NotesError) {
+    final hasMemory =
+        _cacheManager.getMemoryCached<List<NoteSubjectItem>>(key) != null;
+    if (!hasMemory || event.forceRefresh || state is NotesError) {
       emit(const NotesLoading());
     }
 
@@ -131,22 +129,10 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
         _cacheManager.watch<List<NoteSubjectItem>>(
           key: key,
           ttl: const Duration(minutes: 5),
-          networkFetch: () {
-            final service = _notesService;
-            if (service is GradeAwareNotesService) {
-              return (service as GradeAwareNotesService)
-                  .getShortNotesSubjectsForGrade(
-                    gradeLevel: _cachedStudentGrade,
-                  );
-            }
-            return service.getShortNotesSubjects();
-          },
+          networkFetch: () => _notesService.getShortNotesSubjects(),
           fromJson: NoteSubjectItem.listFromJsonString,
           toJson: NoteSubjectItem.listToJsonString,
           guard: (subjects) {
-            // Do not treat a cached empty result as authoritative. It would
-            // hide subjects inserted on the backend until the cache expires.
-            if (subjects.isEmpty) return false;
             if (_cachedStudentGrade == null) return true;
             final firstGrade = subjects.firstOrNull?.studentGrade;
             return firstGrade == null || firstGrade == _cachedStudentGrade;
@@ -159,12 +145,12 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
           _cachedStudentGrade =
               subjects.firstOrNull?.studentGrade ?? _cachedStudentGrade;
           if (event.forceRefresh) {
-            _cachedExpandedSubjectIndex = 0;
+            _cachedExpanded = {0};
             _cachedSelectedGrades = {};
           }
           return NotesSubjectsLoaded(
             subjects: subjects,
-            expandedSubjectIndex: _cachedExpandedSubjectIndex,
+            expandedIndices: _cachedExpanded,
             selectedGrades: _cachedSelectedGrades,
             curriculumType: _cachedCurriculumType,
             studentGrade: _cachedStudentGrade,
@@ -181,19 +167,17 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     ToggleSubjectExpand event,
     Emitter<NotesState> emit,
   ) {
-    _cachedExpandedSubjectIndex = _cachedExpandedSubjectIndex == event.index
-        ? null
-        : event.index;
+    final newIndices = Set<int>.from(_cachedExpanded);
+    if (newIndices.contains(event.index)) {
+      newIndices.remove(event.index);
+    } else {
+      newIndices.add(event.index);
+    }
+    _cachedExpanded = newIndices;
 
     if (state is NotesSubjectsLoaded) {
       final current = state as NotesSubjectsLoaded;
-      emit(
-        _cachedExpandedSubjectIndex == null
-            ? current.copyWith(clearExpandedSubject: true)
-            : current.copyWith(
-                expandedSubjectIndex: _cachedExpandedSubjectIndex,
-              ),
-      );
+      emit(current.copyWith(expandedIndices: _cachedExpanded));
     }
   }
 
@@ -219,11 +203,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
       );
     }
 
-    final filteredService = _notesService as Object;
-    if (filteredService is! FilteredNotesService) {
-      throw Exception('Year filtering is not supported by this notes service.');
-    }
-    final chapters = await filteredService.getFilteredShortNotes(
+    final chapters = await _notesService.getFilteredShortNotes(
       subjectId: event.subjectId,
       topicId: event.topicId,
       gradeLevel: event.gradeLevel,
@@ -302,9 +282,6 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
           ttl: const Duration(minutes: 5),
           forceRefresh: event.forceRefresh,
           guard: (detail) {
-            // Empty detail responses are valid network results, but should
-            // not block newly uploaded chapters from being fetched later.
-            if (detail.chapters.isEmpty) return false;
             if (event.gradeLevel != null) {
               final g =
                   detail.selectedGrade ??
@@ -411,19 +388,12 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     }
 
     try {
-      final service = _notesService as Object;
-      dynamic serverProgress;
-      if (service is NotesProgressService) {
-        serverProgress = await service.updateChapterReadingProgress(
-          event.chapterId,
-          isRead: event.isRead,
-        );
-      }
-      final fallbackProgress = event.isRead ? 1.0 : 0.0;
-      final rawProgress = serverProgress is num
-          ? serverProgress.toDouble()
-          : fallbackProgress;
-      final resolvedProgress = rawProgress.clamp(0.0, 1.0).toDouble();
+      final serverProgress = await _notesService.updateChapterReadingProgress(
+        event.chapterId,
+        isRead: event.isRead,
+      );
+      final resolvedProgress = (serverProgress ?? (event.isRead ? 1.0 : 0.0))
+          .clamp(0.0, 1.0);
 
       final current = state;
       if (current is LessonDetailLoaded &&

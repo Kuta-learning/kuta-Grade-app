@@ -85,5 +85,41 @@ void main() {
       expect(exam.access.state, ContentAccessState.purchased);
       expect(note.access.state, ContentAccessState.locked);
     });
+
+    test(
+      'Short Note models preserve free and purchased access and lock preview',
+      () {
+        final free = NoteItem.fromJson({
+          'id': 'note-free',
+          'title': 'Free Note',
+          'accessType': 'FREE',
+        });
+        final purchased = NoteItem.fromJson({
+          'id': 'note-purchased',
+          'title': 'Purchased Note',
+          'accessType': 'PURCHASED',
+        });
+        final locked = NoteItem.fromJson({
+          'id': 'note-locked',
+          'title': 'Locked Note',
+          'accessType': 'PAID',
+        });
+        final unexpectedPreview = NoteItem.fromJson({
+          'id': 'note-preview',
+          'title': 'Unexpected Preview',
+          'accessType': 'PREVIEW',
+          'content': 'This must not be treated as partial note access.',
+        });
+
+        expect(free.access.state, ContentAccessState.free);
+        expect(free.access.canViewFullContent, isTrue);
+        expect(purchased.access.state, ContentAccessState.purchased);
+        expect(purchased.access.canViewFullContent, isTrue);
+        expect(locked.access.state, ContentAccessState.locked);
+        expect(locked.access.canViewFullContent, isFalse);
+        expect(unexpectedPreview.access.state, ContentAccessState.locked);
+        expect(unexpectedPreview.access.canViewFullContent, isFalse);
+      },
+    );
   });
 }

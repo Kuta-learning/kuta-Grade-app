@@ -172,11 +172,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
 
     if (type.contains('LESSON') || type.contains('COURSE')) {
-      await context.push(
-        '${RouteNames.courseDetail}'
-        '?courseId=${Uri.encodeComponent(item.itemId)}'
-        '&title=${Uri.encodeComponent(item.title)}',
-      );
+      if (mounted) {
+        AppSnackBar.showInfo(
+          context,
+          'Course lessons are no longer available.',
+        );
+      }
       return;
     }
 

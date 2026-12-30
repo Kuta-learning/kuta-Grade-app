@@ -67,5 +67,11 @@ final class UpdateChapterProgressEvent extends NotesEvent {
 final class DownloadChapterPdfEvent extends NotesEvent {
   final String chapterId;
   final String? pdfUrl;
-  const DownloadChapterPdfEvent(this.chapterId, {this.pdfUrl});
+  final ContentAccess access;
+
+  const DownloadChapterPdfEvent(
+    this.chapterId, {
+    required this.access,
+    this.pdfUrl,
+  });
 }

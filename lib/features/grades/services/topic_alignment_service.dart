@@ -504,6 +504,128 @@ class TopicAlignmentService {
     }
   }
 
+  /// PUT /student/custom-exams/:attemptId/save-progress
+  /// Autosaves custom exam choices, flags, and countdown timer.
+  Future<bool> saveCustomExamProgress(
+    String attemptId, {
+    required int timeRemainingSeconds,
+    required List<ExamAnswerSubmission> answers,
+  }) async {
+    try {
+      final response = await _apiClient.client.put(
+        ApiEndpoints.customExamSaveProgress(attemptId),
+        data: {
+          'timeRemainingSeconds': timeRemainingSeconds,
+          'answers': answers.map((a) => a.toSaveProgressJson()).toList(),
+        },
+      );
+      return response.statusCode == 200 ||
+          response.statusCode == 201 ||
+          response.statusCode == 204;
+    } on DioException {
+      return false;
+    }
+  }
+
+  /// POST /student/custom-exams/:attemptId/pause
+  /// Pauses a custom exam attempt and returns authoritative status & remaining time.
+  Future<AttemptStateResponse> pauseCustomExamAttempt(
+    String attemptId, {
+    int? timeRemainingSeconds,
+    List<ExamAnswerSubmission>? answers,
+  }) async {
+    try {
+      final hasBody = timeRemainingSeconds != null || answers != null;
+      final response = await _apiClient.client.post(
+        ApiEndpoints.customExamPause(attemptId),
+        data: hasBody
+            ? {
+                'timeRemainingSeconds': ?timeRemainingSeconds,
+                if (answers != null)
+                  'answers': answers
+                      .map((a) => a.toSaveProgressJson())
+                      .toList(),
+              }
+            : null,
+      );
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          response.data != null) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam', 'data'],
+        );
+        if (map != null) return AttemptStateResponse.fromJson(map);
+      }
+      throw const AppFailure(
+        'Failed to pause custom exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to pause custom exam',
+      );
+    }
+  }
+
+  /// POST /student/custom-exams/:attemptId/resume
+  /// Resumes a paused custom exam attempt and returns authoritative status & remaining time.
+  Future<AttemptStateResponse> resumeCustomExamAttempt(String attemptId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.customExamResume(attemptId),
+      );
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          response.data != null) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam', 'data'],
+        );
+        if (map != null) return AttemptStateResponse.fromJson(map);
+      }
+      throw const AppFailure(
+        'Failed to resume custom exam attempt',
+        failureKind: AppFailureKind.generic,
+      );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to resume custom exam',
+      );
+    }
+  }
+
+  /// POST /student/custom-exams/:attemptId/retake
+  /// Starts a fresh custom exam attempt with the same questions, filters, and settings.
+  /// Throws [AppFailure] with `statusCode == 409` if an `IN_PROGRESS` or `PAUSED`
+  /// attempt already exists.
+  Future<ExamAttempt> retakeCustomExamAttempt(String attemptId) async {
+    try {
+      final response = await _apiClient.client.post(
+        ApiEndpoints.customExamRetake(attemptId),
+      );
+      if ((response.statusCode == 200 || response.statusCode == 201) &&
+          response.data != null) {
+        final map = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['attempt', 'exam', 'data'],
+        );
+        if (map != null) {
+          return ExamAttempt.fromJson(map, isCustomExam: true);
+        }
+      }
+      throw const AppFailure(
+        'Failed to retake custom exam',
+        failureKind: AppFailureKind.generic,
+      );
+    } on DioException catch (e) {
+      throw AppFailure.fromDio(
+        e,
+        fallbackMessage: 'Failed to retake custom exam',
+      );
+    }
+  }
+
   /// POST /student/custom-exams/:attemptId/submit
   Future<ExamResultReview> submitCustomTopicExam(
     String attemptId, {

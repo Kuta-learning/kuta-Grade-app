@@ -142,21 +142,10 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
     try {
       final bloc = context.read<NotesBloc>();
-      final cached = bloc.getCachedDetail(
-        lookupId,
-        gradeLevel: gradeNumber,
-        topicId: _selectedTopicId,
-        year: _selectedYear,
-      );
-      if (cached != null) {
-        final cachedGrade =
-            cached.selectedGrade ?? _parseGradeNumber(cached.gradeLevel);
-        if (gradeNumber == null ||
-            cachedGrade == null ||
-            cachedGrade == gradeNumber) {
-          _detail = cached;
-        }
-      }
+      // Do not render cached note content while the backend revalidates
+      // entitlement. A cached purchase or institutional grant may have
+      // expired since it was persisted.
+      _detail = null;
       bloc.add(
         LoadSubjectNotesDetail(
           lookupId,
@@ -276,20 +265,26 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       context,
       topics: _mergedTopics(activeDetail),
       years: _availableYears,
-      grades: availableGrades,
       selectedTopicId: _selectedTopicId,
       selectedYear: _selectedYear,
       selectedGradeLevel: gradeNumber,
       showGrades: canSwitchGrade,
       showYears: _availableYears.isNotEmpty,
+      grades: availableGrades,
     );
 
     if (result == null || !mounted) return;
+    final isReset =
+        result.topicId == null &&
+        result.topicName == null &&
+        result.year == null &&
+        result.years.isEmpty &&
+        result.gradeLevel == null;
     _applyFilters(
       topicId: result.topicId,
       topicName: result.topicName,
       year: result.year,
-      gradeLevel: result.gradeLevel,
+      gradeLevel: isReset ? gradeNumber : result.gradeLevel,
     );
   }
 
@@ -359,29 +354,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     }
   }
 
-  void _onDownloadAll(SubjectNotesDetail? activeDetail) {
-    final url = activeDetail?.downloadAllUrl.trim() ?? '';
-    if (url.isEmpty) {
-      AppSnackBar.showInfo(
-        context,
-        'Bulk PDF download is not available for this subject yet.',
-      );
-      return;
-    }
+  void _onDownloadAll() {
     AppSnackBar.showInfo(
       context,
-      'Opening $_selectedGrade ${widget.subjectTitle} notes PDF...',
+      'Bulk PDF download is not available for this subject yet.',
     );
-    try {
-      context.read<NotesBloc>().add(
-        DownloadChapterPdfEvent(
-          'all_${_lookupId}_$_selectedGrade',
-          pdfUrl: url,
-        ),
-      );
-    } catch (_) {
-      AppSnackBar.showError(context, 'Unable to open this PDF right now.');
-    }
   }
 
   Future<void> _onReadChapter(ChapterNoteItem chapter) async {
@@ -404,22 +381,26 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     );
   }
 
-  void _onDownloadChapter(ChapterNoteItem chapter) {
-    if (chapter.pdfUrl == null || chapter.pdfUrl!.trim().isEmpty) {
-      AppSnackBar.showInfo(context, 'Getting PDF link...');
-    } else {
+  void _onDownloadChapter(ChapterNoteItem chapter, ContentAccess access) {
+    final resolvedAccess = shortNoteAccess(access);
+    final directUrl = chapter.resolvedPdfUrl;
+    final canUseDirectUrl = resolvedAccess.isFree && directUrl != null;
+
+    if (canUseDirectUrl) {
       AppSnackBar.showInfo(
         context,
         'Opening Chapter ${chapter.chapterNumber} PDF...',
       );
+    } else if (resolvedAccess.isPurchased) {
+      AppSnackBar.showInfo(context, 'Getting secure PDF link...');
     }
-    try {
-      context.read<NotesBloc>().add(
-        DownloadChapterPdfEvent(chapter.id, pdfUrl: chapter.pdfUrl),
-      );
-    } catch (_) {
-      AppSnackBar.showError(context, 'Unable to open this PDF right now.');
-    }
+    context.read<NotesBloc>().add(
+      DownloadChapterPdfEvent(
+        chapter.id,
+        pdfUrl: canUseDirectUrl ? directUrl : null,
+        access: access,
+      ),
+    );
   }
 
   void _retry() {
@@ -461,6 +442,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
             bottom: false,
             child: GradeExamAppBar(
               title: 'Note Detail',
+              actions: const [],
               onBackPressed: () {
                 if (context.canPop()) {
                   context.pop();
@@ -628,9 +610,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                       ? '$totalCount Chapters Available • PDF & Interactive Reader'
                       : 'Study Guides & Interactive Reader';
                   final sizeText = activeDetail?.totalFileSize ?? '';
-                  final access = shortNoteAccess(
-                    activeDetail?.access ?? const ContentAccess.free(),
-                  );
+                  final access = activeDetail != null
+                      ? shortNoteAccess(activeDetail.access)
+                      : null;
 
                   return _SubjectHeroCard(
                     title: '${widget.subjectTitle} - $_selectedGrade',
@@ -639,14 +621,19 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                         ? 'Download All Notes ($sizeText)'
                         : 'Download All Notes',
                     access: access,
-                    onDownloadAll: access.requiresPurchase
-                        ? () => showPurchasePrompt(
-                            context,
-                            contentTitle:
-                                '${widget.subjectTitle} - $_selectedGrade',
-                            access: access,
-                          )
-                        : () => _onDownloadAll(activeDetail),
+                    onDownloadAll: () {
+                      if (activeDetail == null || access == null) return;
+                      if (!access.canViewFullContent) {
+                        showPurchasePrompt(
+                          context,
+                          contentTitle:
+                              '${widget.subjectTitle} - $_selectedGrade',
+                          access: access,
+                        );
+                      } else {
+                        _onDownloadAll();
+                      }
+                    },
                   );
                 },
               ),
@@ -1006,7 +993,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           chapter: chapter,
           access: access,
           onRead: () {
-            if (access.requiresPurchase) {
+            if (!access.canViewFullContent) {
               showPurchasePrompt(
                 context,
                 contentTitle: chapter.title,
@@ -1017,14 +1004,14 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
             }
           },
           onDownload: () {
-            if (access.requiresPurchase) {
+            if (!access.canViewFullContent) {
               showPurchasePrompt(
                 context,
                 contentTitle: chapter.title,
                 access: access,
               );
             } else {
-              _onDownloadChapter(chapter);
+              _onDownloadChapter(chapter, access);
             }
           },
         );
@@ -1039,14 +1026,14 @@ class _SubjectHeroCard extends StatelessWidget {
   final String subtitle;
   final String downloadButtonText;
   final VoidCallback onDownloadAll;
-  final ContentAccess access;
+  final ContentAccess? access;
 
   const _SubjectHeroCard({
     required this.title,
     required this.subtitle,
     this.downloadButtonText = 'Download All Notes',
     required this.onDownloadAll,
-    this.access = const ContentAccess.free(),
+    this.access,
   });
 
   @override
@@ -1149,7 +1136,7 @@ class _SubjectHeroCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ContentAccessBadge(access: access),
+                    if (access != null) ContentAccessBadge(access: access!),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -1169,8 +1156,8 @@ class _SubjectHeroCard extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: onDownloadAll,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.orange500,
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppColors.borderVariant,
+                      foregroundColor: AppColors.textSecondary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(25),
@@ -1182,7 +1169,7 @@ class _SubjectHeroCard extends StatelessWidget {
                         const Icon(
                           Icons.file_download_outlined,
                           size: 18,
-                          color: Colors.white,
+                          color: AppColors.textSecondary,
                         ),
                         const SizedBox(width: 8),
                         Text(

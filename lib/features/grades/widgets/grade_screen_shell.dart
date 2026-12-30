@@ -104,7 +104,7 @@ class GradeExamAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 /// Common bottom navigation bar matching the premium Figma reference design.
-/// Displays the 4 app tabs: Exams, Notes, Practice, Profile.
+/// Displays the 4 app tabs: Exams, Notes, Payments, Profile.
 /// Active item is highlighted with a vibrant orange capsule pill (#FF6A00),
 /// with white icon and white label.
 /// Animated floating-circle bottom navigation bar with continuous concave scooped background.
@@ -156,10 +156,10 @@ class _GradeBottomNavBarState extends State<GradeBottomNavBar>
       route: RouteNames.highSchoolNotes,
     ),
     (
-      icon: Icons.edit_note_rounded,
-      activeIcon: Icons.edit_note_rounded,
-      label: 'Practice',
-      route: RouteNames.courses,
+      icon: Icons.payments_outlined,
+      activeIcon: Icons.payments_rounded,
+      label: 'Payments',
+      route: RouteNames.payments,
     ),
     (
       icon: Icons.person_outline_rounded,
@@ -332,7 +332,7 @@ class _GradeBottomNavBarState extends State<GradeBottomNavBar>
                         ),
                       ),
 
-                      // 3. Interactive Icons Layer (ALL 4 ICONS MOVE VERTICALLY IN THEIR FIXED COLUMNS)
+                      // 3. Interactive Icons Layer (ALL ICONS MOVE VERTICALLY IN THEIR FIXED COLUMNS)
                       Positioned(
                         left: 0,
                         right: 0,
