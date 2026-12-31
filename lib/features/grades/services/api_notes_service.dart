@@ -22,6 +22,24 @@ class ApiNotesService implements NotesService {
   ApiNotesService({ApiClient? apiClient})
     : _apiClient = apiClient ?? ApiClient();
 
+  Map<String, dynamic>? _payloadWithSiblings(
+    dynamic raw, {
+    required List<String> resourceKeys,
+  }) {
+    final root = ApiResponse.asMap(raw);
+    if (root == null) return null;
+    final data = ApiResponse.asMap(root['data']);
+    final payload = data ?? root;
+
+    for (final key in resourceKeys) {
+      final nested = ApiResponse.asMap(payload[key]);
+      if (nested != null) {
+        return payload.length > 1 ? {...nested, ...payload} : nested;
+      }
+    }
+    return payload;
+  }
+
   Never _throwError(DioException e, String fallback) {
     final status = e.response?.statusCode;
     final data = ApiResponse.asMap(e.response?.data);
@@ -71,12 +89,18 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final data = ApiResponse.asMap(response.data);
+        final data = ApiResponse.resourceMap(
+          response.data,
+          keys: const ['subjects', 'items', 'results'],
+        );
         final list = ApiResponse.resourceList(
           response.data,
           keys: const ['subjects', 'items', 'results'],
         );
-        final studentGrade = (data?['studentGrade'] as num?)?.toInt();
+        final rawStudentGrade = data?['studentGrade'];
+        final studentGrade = rawStudentGrade is num
+            ? rawStudentGrade.toInt()
+            : int.tryParse(rawStudentGrade?.toString() ?? '');
         final curriculumType = data?['curriculumType'] as String?;
         return list
             .map(
@@ -114,9 +138,9 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final itemMap = ApiResponse.resourceMap(
+        final itemMap = _payloadWithSiblings(
           response.data,
-          keys: const ['subject', 'detail', 'notes'],
+          resourceKeys: const ['subject', 'detail', 'notes'],
         );
         if (itemMap != null) return SubjectNotesDetail.fromJson(itemMap);
       }
@@ -157,7 +181,6 @@ class ApiNotesService implements NotesService {
       }
       throw Exception('Failed to filter short notes');
     } on DioException catch (e) {
-      if (e.response?.statusCode == 404) return const [];
       _throwError(e, 'Failed to filter short notes');
     }
   }
@@ -170,9 +193,9 @@ class ApiNotesService implements NotesService {
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final itemMap = ApiResponse.resourceMap(
+        final itemMap = _payloadWithSiblings(
           response.data,
-          keys: const ['chapter', 'note', 'detail'],
+          resourceKeys: const ['chapter', 'note', 'detail'],
         );
         if (itemMap != null) return LessonDetail.fromJson(itemMap);
       }

@@ -38,7 +38,7 @@ ResponseBody _jsonResponse(Object body, {int statusCode = 200}) =>
       },
     );
 
-class _FilteredNotesService implements NotesService, FilteredNotesService {
+class _FilteredNotesService implements NotesService {
   final List<(String?, String?, int?, int?)> filteredCalls = [];
 
   @override
@@ -84,45 +84,46 @@ class _FilteredNotesService implements NotesService, FilteredNotesService {
   }
 
   @override
+  Future<double?> updateChapterReadingProgress(
+    String chapterId, {
+    required bool isRead,
+  }) async => isRead ? 1.0 : 0.0;
+
+  @override
   Future<String> downloadChapterPdf(String chapterId) async => '';
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test(
-    'grade-aware subject requests preserve metadata and query filters',
-    () async {
-      late RequestOptions request;
-      final dio = Dio(BaseOptions(baseUrl: 'https://api.example.com/api'));
-      dio.httpClientAdapter = _ShortNotesAdapter((options) async {
-        request = options;
-        return _jsonResponse({
-          'data': {
-            'studentGrade': '10',
-            'curriculumType': 'HIGH_SCHOOL',
-            'subjects': [
-              {
-                'id': 'sub-biology',
-                'name': 'Biology',
-                'availableGrades': ['9', '10'],
-              },
-            ],
-          },
-        });
+  test('subject requests preserve grade metadata', () async {
+    late RequestOptions request;
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.example.com/api'));
+    dio.httpClientAdapter = _ShortNotesAdapter((options) async {
+      request = options;
+      return _jsonResponse({
+        'data': {
+          'studentGrade': '10',
+          'curriculumType': 'HIGH_SCHOOL',
+          'subjects': [
+            {
+              'id': 'sub-biology',
+              'name': 'Biology',
+              'availableGrades': ['9', '10'],
+            },
+          ],
+        },
       });
+    });
 
-      final service = ApiNotesService(apiClient: ApiClient(customDio: dio));
-      final subjects = await service.getShortNotesSubjectsForGrade(
-        gradeLevel: 10,
-      );
+    final service = ApiNotesService(apiClient: ApiClient(customDio: dio));
+    final subjects = await service.getShortNotesSubjects();
 
-      expect(request.queryParameters['gradeLevel'], 10);
-      expect(subjects.single.name, 'Biology');
-      expect(subjects.single.studentGrade, 10);
-      expect(subjects.single.availableGrades, [9, 10]);
-    },
-  );
+    expect(request.path, '/short-notes/subjects');
+    expect(subjects.single.name, 'Biology');
+    expect(subjects.single.studentGrade, 10);
+    expect(subjects.single.availableGrades, [9, 10]);
+  });
 
   test('subject and chapter envelopes retain sibling content fields', () async {
     late RequestOptions subjectRequest;

@@ -137,6 +137,11 @@ Future<GoRouter> _pumpListAndDetail(
           );
         },
       ),
+      GoRoute(
+        path: RouteNames.payments,
+        builder: (context, state) =>
+            const Scaffold(body: Text('Payments Screen')),
+      ),
     ],
   );
   addTearDown(() {
@@ -156,8 +161,6 @@ Future<GoRouter> _pumpListAndDetail(
 
 Future<void> _openMathematicsDetail(WidgetTester tester) async {
   await tester.tap(find.text('Mathematics').first);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Grade 12').first);
   await tester.pumpAndSettle();
 }
 
@@ -197,7 +200,7 @@ void main() {
 
       await _openMathematicsDetail(tester);
 
-      _expectAllBadges(tester, NoteDetailScreen, 'Free');
+      expect(_badgeLabels(tester, NoteDetailScreen), isEmpty);
       expect(find.text('Purchased'), findsNothing);
     });
 
@@ -207,8 +210,12 @@ void main() {
       await _pumpListAndDetail(
         tester,
         const _AccessAdapter(
-          subjectAccess: {'access': {'status': 'PURCHASED'}},
-          detailAccess: {'access': {'status': 'PURCHASED'}},
+          subjectAccess: {
+            'access': {'status': 'PURCHASED'},
+          },
+          detailAccess: {
+            'access': {'status': 'PURCHASED'},
+          },
         ),
       );
 
@@ -216,11 +223,11 @@ void main() {
 
       await _openMathematicsDetail(tester);
 
-      _expectAllBadges(tester, NoteDetailScreen, 'Purchased');
+      expect(_badgeLabels(tester, NoteDetailScreen), isEmpty);
       expect(find.text('Free'), findsNothing);
     });
 
-    testWidgets('LOCKED list access remains LOCKED in subject details', (
+    testWidgets('LOCKED list access opens payment before grade selection', (
       tester,
     ) async {
       await _pumpListAndDetail(
@@ -238,31 +245,54 @@ void main() {
       _expectAllBadges(tester, HighSchoolNotesScreen, 'Locked');
       expect(find.text('Purchased'), findsNothing);
 
-      await _openMathematicsDetail(tester);
+      await tester.tap(find.text('Mathematics').first);
+      await tester.pumpAndSettle();
 
-      _expectAllBadges(tester, NoteDetailScreen, 'Locked');
-      expect(find.text('Purchased'), findsNothing);
+      expect(find.text('Select grade level'), findsNothing);
+      expect(find.text('Unlock Subject'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock Subject'), findsNothing);
     });
 
-    testWidgets(
-      'account creation does not make every subject PURCHASED',
-      (tester) async {
-        await _pumpListAndDetail(
-          tester,
-          const _AccessAdapter(
-            subjectAccess: {'accessType': 'FREE'},
-            secondSubjectAccess: {'accessType': 'PAID', 'price': 150},
-            detailAccess: {'accessType': 'FREE'},
-          ),
-        );
+    testWidgets('LOCKED subject Unlock Subject opens Payments', (tester) async {
+      await _pumpListAndDetail(
+        tester,
+        const _AccessAdapter(
+          subjectAccess: {'accessType': 'PAID', 'price': 150},
+          detailAccess: {'accessType': 'PAID', 'price': 150},
+        ),
+      );
 
-        expect(find.text('Purchased'), findsNothing);
-        expect(_badgeLabels(tester, HighSchoolNotesScreen).toSet(), {
-          'Free',
-          'Locked',
-        });
-      },
-    );
+      await tester.tap(find.text('Mathematics').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlock Subject'), findsOneWidget);
+      await tester.tap(find.text('Unlock Subject'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Payments Screen'), findsOneWidget);
+      expect(find.text('Select grade level'), findsNothing);
+    });
+
+    testWidgets('account creation does not make every subject PURCHASED', (
+      tester,
+    ) async {
+      await _pumpListAndDetail(
+        tester,
+        const _AccessAdapter(
+          subjectAccess: {'accessType': 'FREE'},
+          secondSubjectAccess: {'accessType': 'PAID', 'price': 150},
+          detailAccess: {'accessType': 'FREE'},
+        ),
+      );
+
+      expect(find.text('Purchased'), findsNothing);
+      expect(_badgeLabels(tester, HighSchoolNotesScreen).toSet(), {
+        'Free',
+        'Locked',
+      });
+    });
 
     testWidgets('unexpected PREVIEW responses never expose Short Notes', (
       tester,
@@ -281,16 +311,13 @@ void main() {
       _expectAllBadges(tester, HighSchoolNotesScreen, 'Locked');
       expect(find.text('Preview'), findsNothing);
 
-      await _openMathematicsDetail(tester);
-
-      _expectAllBadges(tester, NoteDetailScreen, 'Locked');
-      expect(find.text('Preview'), findsNothing);
-      expect(find.text('This must remain locked.'), findsNothing);
-
-      await tester.tap(find.text('Unlock').first);
+      await tester.tap(find.text('Mathematics').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Unlock Content'), findsOneWidget);
+      expect(find.text('Select grade level'), findsNothing);
+      expect(find.text('Unlock Subject'), findsOneWidget);
+      expect(find.text('Preview'), findsNothing);
+      expect(find.text('This must remain locked.'), findsNothing);
     });
 
     testWidgets(
@@ -310,7 +337,7 @@ void main() {
         await _openMathematicsDetail(tester);
 
         expect(find.text('Purchased'), findsNothing);
-        _expectAllBadges(tester, NoteDetailScreen, 'Free');
+        expect(_badgeLabels(tester, NoteDetailScreen), isEmpty);
       },
     );
 
@@ -330,7 +357,7 @@ void main() {
 
         await _openMathematicsDetail(tester);
 
-        _expectAllBadges(tester, NoteDetailScreen, 'Free');
+        expect(_badgeLabels(tester, NoteDetailScreen), isEmpty);
         expect(find.text('Purchased'), findsNothing);
       },
     );
@@ -338,18 +365,14 @@ void main() {
 
   group('Short Notes access parsing', () {
     test('only explicit purchase flags produce PURCHASED', () {
-      const explicitPurchase = {
-        'accessType': 'PURCHASED',
-      };
+      const explicitPurchase = {'accessType': 'PURCHASED'};
       final isPurchased = shortNoteAccessFromJson({'isPurchased': true});
       final generic = shortNoteAccessFromJson({
         'isUnlocked': true,
         'unlocked': true,
         'hasAccess': true,
       });
-      final fullAccess = shortNoteAccessFromJson({
-        'accessType': 'FULL_ACCESS',
-      });
+      final fullAccess = shortNoteAccessFromJson({'accessType': 'FULL_ACCESS'});
 
       expect(
         shortNoteAccessFromJson(explicitPurchase).state,
@@ -370,7 +393,11 @@ void main() {
         {'accessType': 'PAID', 'price': 100},
         {'accessType': 'PREVIEW'},
       ]) {
-        final subject = NoteSubjectItem.fromJson({'id': 's', 'name': 'S', ...entry});
+        final subject = NoteSubjectItem.fromJson({
+          'id': 's',
+          'name': 'S',
+          ...entry,
+        });
         final detail = SubjectNotesDetail.fromJson({
           'subjectId': 's',
           'chapters': const [],

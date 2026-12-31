@@ -19,7 +19,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
   final NotesService _notesService;
   final CacheManager _cacheManager;
 
-  Set<int> _cachedExpanded = {0};
+  Set<int> _cachedExpanded = {};
   Map<int, String> _cachedSelectedGrades = {0: 'Grade 12'};
   String? _cachedCurriculumType;
   int? _cachedStudentGrade;
@@ -145,7 +145,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
           _cachedStudentGrade =
               subjects.firstOrNull?.studentGrade ?? _cachedStudentGrade;
           if (event.forceRefresh) {
-            _cachedExpanded = {0};
+            _cachedExpanded = {};
             _cachedSelectedGrades = {};
           }
           return NotesSubjectsLoaded(
@@ -433,8 +433,25 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
     _inProgressDownloads.add(event.chapterId);
 
     try {
+      final access = shortNoteAccess(event.access);
+      final currentState = state;
+      if (!access.canViewFullContent) {
+        if (currentState is SubjectNotesDetailLoaded) {
+          emit(
+            currentState.copyWith(
+              activeDownloadMessage:
+                  'This short note is locked. Purchase access to download it.',
+            ),
+          );
+        }
+        return;
+      }
+
       String url = '';
-      if (event.pdfUrl != null && event.pdfUrl!.trim().isNotEmpty) {
+      if (access.isFree) {
+        if (event.pdfUrl == null || event.pdfUrl!.trim().isEmpty) {
+          throw Exception('No PDF is available for this chapter.');
+        }
         url = event.pdfUrl!.trim();
         if (!url.startsWith('http://') && !url.startsWith('https://')) {
           final base = ApiEndpoints.baseUrl.trimRight().replaceAll(
@@ -449,7 +466,7 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
       }
 
       if (url.isEmpty) {
-        throw Exception('PDF download URL not available');
+        throw Exception('No PDF is available for this chapter.');
       }
 
       final uri = Uri.tryParse(url);
@@ -475,7 +492,10 @@ class NotesBloc extends Bloc<NotesEvent, NotesState> {
         );
       }
     } catch (e) {
-      final message = _cleanError(e);
+      final rawMessage = _cleanError(e);
+      final message = rawMessage.toLowerCase().contains('no pdf')
+          ? 'No PDF is available for this chapter.'
+          : rawMessage;
       final current = state;
       if (current is LessonDetailLoaded &&
           current.chapterId == event.chapterId) {

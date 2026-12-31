@@ -56,6 +56,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   List<CurriculumTopic> _subjectTopics = [];
   List<int> _availableYears = [];
   String? _lastDownloadMessage;
+  bool _isDownloadingAll = false;
+  final bool _downloadAllCompleted = false;
 
   /// Parses the numeric grade from a string like "Grade 10" → 10.
   /// Returns null if the string doesn't contain a recognisable integer.
@@ -255,11 +257,6 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
   Future<void> _openFilterSheet(SubjectNotesDetail? activeDetail) async {
     final gradeNumber = _parseGradeNumber(_selectedGrade);
-    final canSwitchGrade =
-        !_selectedGrade.contains('Grade 6') &&
-        !_selectedGrade.contains('Grade 8') &&
-        activeDetail?.requiresGradeSelection != false;
-    final availableGrades = activeDetail?.availableGrades ?? const <int>[];
 
     final result = await showMultiCriteriaFilterSheet(
       context,
@@ -268,9 +265,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       selectedTopicId: _selectedTopicId,
       selectedYear: _selectedYear,
       selectedGradeLevel: gradeNumber,
-      showGrades: canSwitchGrade,
+      grades: const <int>[],
+      showGrades: false,
       showYears: _availableYears.isNotEmpty,
-      grades: availableGrades,
     );
 
     if (result == null || !mounted) return;
@@ -288,77 +285,95 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     );
   }
 
-  Future<void> _openGradeQuickSelector(SubjectNotesDetail? activeDetail) async {
-    final canSwitchGrade =
+  bool _canSwitchGrade(SubjectNotesDetail? detail) {
+    return detail != null &&
+        detail.requiresGradeSelection != false &&
         !_selectedGrade.contains('Grade 6') &&
         !_selectedGrade.contains('Grade 8') &&
-        activeDetail?.requiresGradeSelection != false;
-    if (!canSwitchGrade) return;
+        detail.availableGrades.isNotEmpty;
+  }
 
-    final availableGrades = activeDetail?.availableGrades ?? const <int>[];
-
-    final selected = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Select Grade Level',
-                style: TextStyle(
-                  fontFamily: AppTypography.fontFamilyPoppins,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.headlineDark,
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final g in availableGrades)
-                ListTile(
-                  dense: true,
-                  title: Text(
-                    'Grade $g',
-                    style: const TextStyle(
-                      fontFamily: AppTypography.fontFamilyOpenSans,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  trailing: _parseGradeNumber(_selectedGrade) == g
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: AppColors.orange500,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(ctx).pop(g),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (selected != null && mounted) {
-      _applyFilters(
+  Widget _buildGradeSelectorAction(SubjectNotesDetail detail) {
+    final selectedGrade = _parseGradeNumber(_selectedGrade);
+    return PopupMenuButton<int>(
+      tooltip: 'Select grade level',
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      color: Colors.white,
+      onSelected: (grade) => _applyFilters(
         topicId: _selectedTopicId,
         topicName: _selectedTopicName,
         year: _selectedYear,
-        gradeLevel: selected,
-      );
-    }
+        gradeLevel: grade,
+      ),
+      itemBuilder: (context) => [
+        for (final grade in detail.availableGrades)
+          PopupMenuItem<int>(
+            value: grade,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: selectedGrade == grade
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: AppColors.orange500,
+                        )
+                      : null,
+                ),
+                Text('Grade $grade'),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 76),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _selectedGrade,
+              style: const TextStyle(
+                fontFamily: AppTypography.fontFamilyOpenSans,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 16,
+              color: Colors.white,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  void _onDownloadAll() {
-    AppSnackBar.showInfo(
-      context,
-      'Bulk PDF download is not available for this subject yet.',
-    );
+  Future<void> _onDownloadAll(SubjectNotesDetail? detail) async {
+    if (_isDownloadingAll || _downloadAllCompleted) return;
+
+    const unavailableMessage =
+        'Bulk PDF download is not available for this subject yet.';
+    if (detail == null || detail.downloadAllUrl.trim().isEmpty) {
+      AppSnackBar.showError(context, unavailableMessage);
+      return;
+    }
+
+    setState(() => _isDownloadingAll = true);
+    if (!mounted) return;
+    setState(() => _isDownloadingAll = false);
+    AppSnackBar.showError(context, unavailableMessage);
   }
 
   Future<void> _onReadChapter(ChapterNoteItem chapter) async {
@@ -431,6 +446,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     final lookupId = widget.subjectId != null && widget.subjectId!.isNotEmpty
         ? widget.subjectId!
         : widget.subjectTitle;
+    final headerDetail = _getActiveDetail(
+      bloc?.state,
+      lookupId,
+      _parseGradeNumber(_selectedGrade),
+    );
 
     return Scaffold(
       backgroundColor: AppColors.surfaceApp,
@@ -442,7 +462,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
             bottom: false,
             child: GradeExamAppBar(
               title: 'Note Detail',
-              actions: const [],
+              actions: _canSwitchGrade(headerDetail)
+                  ? [_buildGradeSelectorAction(headerDetail!)]
+                  : const [],
               onBackPressed: () {
                 if (context.canPop()) {
                   context.pop();
@@ -461,9 +483,8 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Breadcrumb and Grade Selector Pill Row
+              // 1. Breadcrumb row
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   // Breadcrumb trail (wrapped in Expanded + Flexible to prevent overflow on long subject names)
@@ -529,66 +550,6 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-
-                  // Grade Selector Pill
-                  InkWell(
-                    onTap: () => _openGradeQuickSelector(
-                      _getActiveDetail(
-                        bloc?.state,
-                        lookupId,
-                        _parseGradeNumber(_selectedGrade),
-                      ),
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.inputFill,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: AppColors.borderVariant.withValues(alpha: 0.6),
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: AppColors.orange500,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            _selectedGrade,
-                            style: const TextStyle(
-                              fontFamily: AppTypography.fontFamilyOpenSans,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.headlineDark,
-                            ),
-                          ),
-                          if (!_selectedGrade.contains('Grade 6') &&
-                              !_selectedGrade.contains('Grade 8') &&
-                              _detail?.requiresGradeSelection != false) ...[
-                            const SizedBox(width: 2),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 14,
-                              color: AppColors.textSecondary,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -610,19 +571,20 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                       ? '$totalCount Chapters Available • PDF & Interactive Reader'
                       : 'Study Guides & Interactive Reader';
                   final sizeText = activeDetail?.totalFileSize ?? '';
-                  final access = activeDetail != null
-                      ? shortNoteAccess(activeDetail.access)
-                      : null;
 
                   return _SubjectHeroCard(
                     title: '${widget.subjectTitle} - $_selectedGrade',
                     subtitle: subtitle,
-                    downloadButtonText: sizeText.isNotEmpty
+                    downloadButtonText: _downloadAllCompleted
+                        ? 'Downloaded'
+                        : sizeText.isNotEmpty
                         ? 'Download All Notes ($sizeText)'
                         : 'Download All Notes',
-                    access: access,
-                    onDownloadAll: () {
-                      if (activeDetail == null || access == null) return;
+                    isDownloading: _isDownloadingAll,
+                    isDownloaded: _downloadAllCompleted,
+                    onDownloadAll: () async {
+                      if (activeDetail == null) return;
+                      final access = shortNoteAccess(activeDetail.access);
                       if (!access.canViewFullContent) {
                         showPurchasePrompt(
                           context,
@@ -631,7 +593,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                           access: access,
                         );
                       } else {
-                        _onDownloadAll();
+                        await _onDownloadAll(activeDetail);
                       }
                     },
                   );
@@ -827,8 +789,6 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       ),
       child: Column(
         children: [
-          ContentAccessBadge(access: shortNoteAccess(locked.access)),
-          const SizedBox(height: 14),
           Text(
             '${widget.subjectTitle} - $_selectedGrade',
             style: const TextStyle(
@@ -1026,14 +986,16 @@ class _SubjectHeroCard extends StatelessWidget {
   final String subtitle;
   final String downloadButtonText;
   final VoidCallback onDownloadAll;
-  final ContentAccess? access;
+  final bool isDownloading;
+  final bool isDownloaded;
 
   const _SubjectHeroCard({
     required this.title,
     required this.subtitle,
     this.downloadButtonText = 'Download All Notes',
     required this.onDownloadAll,
-    this.access,
+    this.isDownloading = false,
+    this.isDownloaded = false,
   });
 
   @override
@@ -1135,8 +1097,6 @@ class _SubjectHeroCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    if (access != null) ContentAccessBadge(access: access!),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -1154,10 +1114,18 @@ class _SubjectHeroCard extends StatelessWidget {
                   width: double.infinity,
                   height: 42,
                   child: ElevatedButton(
-                    onPressed: onDownloadAll,
+                    onPressed: isDownloading || isDownloaded
+                        ? null
+                        : onDownloadAll,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.borderVariant,
-                      foregroundColor: AppColors.textSecondary,
+                      backgroundColor: isDownloaded
+                          ? AppColors.success
+                          : AppColors.orange500,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: isDownloaded
+                          ? AppColors.success
+                          : AppColors.orange500.withValues(alpha: 0.75),
+                      disabledForegroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(25),
@@ -1166,10 +1134,14 @@ class _SubjectHeroCard extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.file_download_outlined,
+                        Icon(
+                          isDownloading
+                              ? Icons.hourglass_top_rounded
+                              : isDownloaded
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.file_download_outlined,
                           size: 18,
-                          color: AppColors.textSecondary,
+                          color: Colors.white,
                         ),
                         const SizedBox(width: 8),
                         Text(

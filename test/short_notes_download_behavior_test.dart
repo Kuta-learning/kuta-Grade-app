@@ -60,9 +60,23 @@ class _FakeNotesService implements NotesService {
   }) async => detail;
 
   @override
+  Future<List<ChapterNoteItem>> getFilteredShortNotes({
+    String? subjectId,
+    String? topicId,
+    int? gradeLevel,
+    int? year,
+  }) async => [];
+
+  @override
   Future<LessonDetail> getChapterNoteDetail(String chapterId) async {
     throw UnimplementedError();
   }
+
+  @override
+  Future<double?> updateChapterReadingProgress(
+    String chapterId, {
+    required bool isRead,
+  }) async => isRead ? 1.0 : 0.0;
 
   @override
   Future<String> downloadChapterPdf(String chapterId) async {
@@ -268,8 +282,6 @@ Future<GoRouter> _pumpDetail(
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text('Physics').first);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Grade 12').first);
   await tester.pumpAndSettle();
   return router;
 }
@@ -570,6 +582,7 @@ void main() {
         find.text('Bulk PDF download is not available for this subject yet.'),
         findsOneWidget,
       );
+      expect(find.text('Downloaded'), findsNothing);
       expect(launched, isEmpty);
       await tester.pumpAndSettle();
     });

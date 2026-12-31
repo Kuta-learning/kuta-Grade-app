@@ -18,14 +18,14 @@ final class NotesLoading extends NotesState {
 /// Loaded state for HighSchoolNotesScreen containing subjects, active grades, and expansions.
 final class NotesSubjectsLoaded extends NotesState {
   final List<NoteSubjectItem> subjects;
-  final int? expandedSubjectIndex;
+  final Set<int> expandedIndices;
   final Map<int, String> selectedGrades;
   final String? curriculumType;
   final int? studentGrade;
 
   const NotesSubjectsLoaded({
     required this.subjects,
-    this.expandedSubjectIndex = 0,
+    this.expandedIndices = const <int>{},
     this.selectedGrades = const {0: 'Grade 12'},
     this.curriculumType,
     this.studentGrade,
@@ -33,17 +33,14 @@ final class NotesSubjectsLoaded extends NotesState {
 
   NotesSubjectsLoaded copyWith({
     List<NoteSubjectItem>? subjects,
-    int? expandedSubjectIndex,
-    bool clearExpandedSubject = false,
+    Set<int>? expandedIndices,
     Map<int, String>? selectedGrades,
     String? curriculumType,
     int? studentGrade,
   }) {
     return NotesSubjectsLoaded(
       subjects: subjects ?? this.subjects,
-      expandedSubjectIndex: clearExpandedSubject
-          ? null
-          : (expandedSubjectIndex ?? this.expandedSubjectIndex),
+      expandedIndices: expandedIndices ?? this.expandedIndices,
       selectedGrades: selectedGrades ?? this.selectedGrades,
       curriculumType: curriculumType ?? this.curriculumType,
       studentGrade: studentGrade ?? this.studentGrade,
